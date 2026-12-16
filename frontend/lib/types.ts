@@ -97,6 +97,7 @@ export interface BandHandoffStep {
   handle: string;
   target_mention: string;
   state: string;
+  summary?: string;
   payload: Record<string, unknown>;
   dispatched?: boolean;
   band_response?: string;
@@ -158,6 +159,8 @@ export interface ComparisonResponse {
     room_id: string;
     locked: boolean;
     error?: string;
+    final_verdict?: string;
+    explanation?: string;
     handoffs: BandHandoffStep[];
   };
 }

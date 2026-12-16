@@ -416,9 +416,55 @@ export default function TabInspection({
                 </button>
               </div>
 
-              {comparison.band_trace?.band_status === "LIVE_SYNCED" && (
-                <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
-                  Sent live to all 5 agents in your Band room ({health?.band.room_id.slice(0, 8)}…).
+              {comparison.band_trace && comparison.band_trace.band_status !== "PREVIEW_ONLY" && (
+                <div className="rounded-xl border border-white/[0.1] bg-[#050507] p-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-white">5-Agent Band Team Verdict</span>
+                      <span className="ml-2 font-mono text-[10px] text-zinc-500">
+                        Room {(comparison.band_trace.room_id || health?.band.room_id || "").slice(0, 8)}
+                      </span>
+                    </div>
+                    <SimpleVerdictBadge verdict={comparison.band_trace.final_verdict || comparison.on_result.gate_verdict} />
+                  </div>
+
+                  {comparison.band_trace.band_status === "BAND_UNAVAILABLE" && (
+                    <div className="mt-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-rose-200">
+                      Band Desktop is not available: {comparison.band_trace.error}
+                    </div>
+                  )}
+
+                  <div className="mt-2.5 rounded-lg border border-white/[0.06] bg-[#0a0a0d] p-3">
+                    <div className="text-[11px] font-medium text-zinc-400">Why this verdict was given:</div>
+                    <p className="mt-1 leading-relaxed text-zinc-200">
+                      {comparison.band_trace.explanation || comparison.on_result.reason}
+                    </p>
+                  </div>
+
+                  <div className="mt-3 space-y-1.5">
+                    {comparison.band_trace.handoffs.map((step) => (
+                      <div
+                        key={step.step}
+                        className="flex items-start justify-between gap-2 rounded-lg border border-white/[0.05] bg-[#0a0a0d] px-3 py-2"
+                      >
+                        <div>
+                          <span className="font-medium text-zinc-100">
+                            {step.step}. {step.agent}
+                          </span>
+                          <p className="mt-0.5 text-zinc-400">{step.summary}</p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                            step.dispatched
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-white/[0.05] text-zinc-500"
+                          }`}
+                        >
+                          {step.dispatched ? "Sent" : "Pending"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

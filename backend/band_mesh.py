@@ -169,6 +169,10 @@ class BandMeshOrchestrator:
                 "handle": "bhargavtanguturi2/intake-analyst",
                 "target_mention": "@bhargavtanguturi2/telemetry-auditor",
                 "state": "INTAKE_VERIFIED",
+                "summary": (
+                    f"Checked incoming lot {lot_id} ({shipment['qty']:,} units of {shipment['part']}) from "
+                    f"{shipment['supplier']} and scanned {len(on_res.get('redactions', []))} sensitive item(s)."
+                ),
                 "payload": {
                     "lot_id": lot_id,
                     "report_id": shipment["report_id"],
@@ -185,6 +189,10 @@ class BandMeshOrchestrator:
                 "handle": "bhargavtanguturi2/telemetry-auditor",
                 "target_mention": "@bhargavtanguturi2/memory-investigator",
                 "state": "TELEMETRY_SCORED",
+                "summary": (
+                    f"Compared wafer telemetry ({secom.get('secom_ref_id')}) against 1,567 SECOM wafers: "
+                    f"{secom.get('drift_level', 'NOMINAL')} drift (Max |Z| = {secom.get('max_abs_zscore')})."
+                ),
                 "payload": {
                     "lot_id": lot_id,
                     "secom_ref_id": secom.get("secom_ref_id"),
@@ -200,6 +208,11 @@ class BandMeshOrchestrator:
                 "handle": "bhargavtanguturi2/memory-investigator",
                 "target_mention": "@bhargavtanguturi2/policy-gatekeeper",
                 "state": "MEMORY_RESOLVED",
+                "summary": (
+                    f"Traced {' -> '.join(h.split(': ', 1)[-1] for h in on_res.get('hop_path', [])[:3]) or shipment['supplier']}; "
+                    f"found {len([e for e in on_res.get('evidence', []) if e.get('kind') == 'SCAR'])} past failure(s) "
+                    f"({', '.join(e['id'] for e in on_res.get('evidence', []) if e.get('kind') == 'SCAR') or 'none'})."
+                ),
                 "payload": {
                     "lot_id": lot_id,
                     "memory_status": on_res.get("memory_status"),
@@ -213,6 +226,19 @@ class BandMeshOrchestrator:
                 "handle": "bhargavtanguturi2/policy-gatekeeper",
                 "target_mention": "@bhargavtanguturi2/quality-reviewer",
                 "state": "POLICY_GATED",
+                "summary": (
+                    f"Active policy {(on_res.get('active_policy') or {}).get('id', 'none')} "
+                    + (
+                        f"requires {', '.join(on_res.get('missing_required_tests', []))} (missing)."
+                        if on_res.get("missing_required_tests")
+                        else "satisfied."
+                    )
+                    + (
+                        f" Ignored old rule {(on_res.get('superseded_policy') or {}).get('id')}."
+                        if on_res.get("superseded_policy")
+                        else ""
+                    )
+                ),
                 "payload": {
                     "lot_id": lot_id,
                     "gate_verdict": on_res.get("gate_verdict"),
@@ -227,6 +253,9 @@ class BandMeshOrchestrator:
                 "handle": "bhargavtanguturi2/quality-reviewer",
                 "target_mention": "@bhargavtanguturi2/intake-analyst",
                 "state": "FINAL_DECISION_POSTED",
+                "summary": (
+                    f"Issued final Band team verdict {on_res.get('gate_verdict')}: {on_res.get('reason')}"
+                ),
                 "payload": {
                     "decision_id": on_res.get("decision_id"),
                     "lot_id": lot_id,
@@ -238,11 +267,16 @@ class BandMeshOrchestrator:
             },
         ]
 
+        final_verdict = on_res.get("gate_verdict", "REVIEW")
+        explanation = on_res.get("reason") or "Evaluated across all 5 Band quality agents."
+
         if not live_dispatch:
             return {
                 "band_status": "PREVIEW_ONLY",
                 "room_id": self.settings.band_room_id,
                 "locked": False,
+                "final_verdict": final_verdict,
+                "explanation": explanation,
                 "handoffs": steps,
             }
 
@@ -253,6 +287,8 @@ class BandMeshOrchestrator:
                     "band_status": "BAND_UNAVAILABLE",
                     "room_id": self.settings.band_room_id,
                     "error": health.get("error"),
+                    "final_verdict": final_verdict,
+                    "explanation": explanation,
                     "handoffs": steps,
                 }
 
@@ -279,5 +315,7 @@ class BandMeshOrchestrator:
                 "band_status": "LIVE_SYNCED" if all_ok else "PARTIAL_OR_LOCKED",
                 "room_id": self.settings.band_room_id,
                 "locked": True,
+                "final_verdict": final_verdict,
+                "explanation": explanation,
                 "handoffs": dispatched,
             }
