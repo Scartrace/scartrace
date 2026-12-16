@@ -122,6 +122,7 @@ export interface ComparisonResponse {
       baseline_p95: number;
       z_score: number;
     }>;
+    top_sensor_readings?: Record<string, number | null>;
   };
   off_result: {
     raw_verdict: string;

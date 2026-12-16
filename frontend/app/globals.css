@@ -11,27 +11,38 @@ html {
 }
 
 body {
-  background-color: #060608;
+  background-color: #040406;
   color: #f4f4f5;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
 }
 
-@keyframes fadeSlide {
+@keyframes viewEnter {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(6px) scale(0.996);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
-.animate-fade-slide {
-  animation: fadeSlide 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-view-enter {
+  animation: viewEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes edgeFlow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+
+.animate-edge-flow {
+  stroke-dasharray: 4 4;
+  animation: edgeFlow 1.4s linear infinite;
 }
