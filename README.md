@@ -8,17 +8,8 @@ ScarTrace prevents silent quality escapes by pairing **Hindsight Cloud multi-hop
 
 ## Core Architecture
 
-```
-Incoming Lot / CoC PDF-CSV
-   ├──▶ Memory OFF (Stateless AI, zero Hindsight calls) ──▶ Routine PASS → RELEASE
-   └──▶ Memory ON (ScarTrace 5-Agent Band Mesh)
-           1. @IntakeAnalyst      → SHA-256 hash + Memory Defense PII/token redaction
-           2. @TelemetryAuditor   → UCI SECOM 1,567-row Z-score drift check
-           3. @MemoryInvestigator → Hindsight 3-hop graph (Alias → Holding → Site/Line → SCARs)
-           4. @PolicyGatekeeper   → Deterministic SQLite temporal policy gate (supersedes/expiry)
-           5. @QualityReviewer    → Final gated verdict (HOLD/REVIEW/RELEASE) + Q-learning rank
-                                    (Final release authority always remains with a human reviewer)
-```
+<img width="2400" height="1905" alt="scartrace_architecture_v2" src="https://github.com/user-attachments/assets/1d9aaf51-6c82-463c-aaa3-eaa5d7ff20a8" />
+
 
 ### Key Safeguards
 - **Strict Separation of Public & Synthetic Data**: Real UCI SECOM (`1,567` wafer rows, `590` sensors) and NASA PCoE IGBT aging profiles live in `data/public/` with original IDs and source URLs. Synthetic 3-hop supplier graphs, SCARs, temporal policies, shipments, and outcomes (`120` records + `5` sample CoC PDFs) live in `data/synthetic/`.
