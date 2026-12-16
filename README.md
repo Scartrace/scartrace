@@ -8,7 +8,8 @@ ScarTrace prevents silent quality escapes by pairing **Hindsight Cloud multi-hop
 
 ## Core Architecture
 
-<img width="2400" height="1905" alt="scartrace_architecture_v2" src="https://github.com/user-attachments/assets/1d9aaf51-6c82-463c-aaa3-eaa5d7ff20a8" />
+<img width="2700" height="2190" alt="scartrace_architecture_dark" src="https://github.com/user-attachments/assets/0d50ee5b-e29d-432a-b5c3-aa3f52311e4c" />
+
 
 
 ### Key Safeguards
