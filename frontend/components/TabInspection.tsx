@@ -1,17 +1,17 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   FileUp,
-  Lock,
-  Play,
-  Search,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   UserCheck,
 } from "lucide-react";
 import type { ComparisonResponse, HealthStatus, Shipment } from "@/lib/types";
@@ -27,28 +27,28 @@ interface Props {
   onRunCompare: (reportId: string, triggerBand?: boolean) => Promise<void>;
   onComparisonUpdate: (res: ComparisonResponse) => void;
   health: HealthStatus | null;
-  onOpenGraph: (supplier: string) => void;
+  onOpenSupplierTab: (supplier: string) => void;
 }
 
-function VerdictPill({ verdict }: { verdict: string }) {
+function SimpleVerdictBadge({ verdict, labelPrefix }: { verdict: string; labelPrefix?: string }) {
   const v = verdict.toUpperCase();
   if (v === "RELEASE") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-emerald-300">
-        <CheckCircle2 className="h-3 w-3" /> RELEASE
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
+        <CheckCircle2 className="h-3.5 w-3.5" /> {labelPrefix ? `${labelPrefix}: ` : ""}APPROVED (RELEASE)
       </span>
     );
   }
   if (v === "HOLD") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-rose-300">
-        <ShieldAlert className="h-3 w-3" /> HOLD
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-300">
+        <ShieldAlert className="h-3.5 w-3.5" /> {labelPrefix ? `${labelPrefix}: ` : ""}BLOCKED (HOLD)
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-amber-300">
-      <AlertTriangle className="h-3 w-3" /> REVIEW
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
+      <AlertTriangle className="h-3.5 w-3.5" /> {labelPrefix ? `${labelPrefix}: ` : ""}NEEDS REVIEW
     </span>
   );
 }
@@ -62,137 +62,153 @@ export default function TabInspection({
   onRunCompare,
   onComparisonUpdate,
   health,
-  onOpenGraph,
+  onOpenSupplierTab,
 }: Props) {
-  const [queueFilter, setQueueFilter] = useState<"all" | "risk" | "clean">("all");
-  const [queueSearch, setQueueSearch] = useState("");
-  const [inspectorTab, setInspectorTab] = useState<"evidence" | "actions" | "json">("evidence");
-  const [activeAgentStep, setActiveAgentStep] = useState<number>(1);
+  const [showTechDetails, setShowTechDetails] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [humanSignoff, setHumanSignoff] = useState<string | null>(null);
-  const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [bandRunning, setBandRunning] = useState(false);
-
-  const filteredQueue = useMemo(() => {
-    const q = queueSearch.trim().toLowerCase();
-    return shipments.filter((s) => {
-      if (queueFilter === "risk" && s.scenario_type === "negative_control") return false;
-      if (queueFilter === "clean" && s.scenario_type !== "negative_control") return false;
-      if (!q) return true;
-      return (
-        s.lot_id.toLowerCase().includes(q) ||
-        s.supplier.toLowerCase().includes(q) ||
-        s.part_family.toLowerCase().includes(q)
-      );
-    });
-  }, [shipments, queueFilter, queueSearch]);
 
   const activeShipment =
     comparison?.shipment || shipments.find((s) => s.report_id === selectedReportId) || shipments[0];
 
   const handleFile = async (file: File) => {
     setUploading(true);
-    setUploadError(null);
+    setError(null);
     setHumanSignoff(null);
     try {
       const res = await api.ingestDoc(file, true);
       onComparisonUpdate(res);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Upload failed");
+      setError(err instanceof Error ? err.message : "Could not read that file");
     } finally {
       setUploading(false);
     }
   };
 
-  const handleBandTrigger = async () => {
+  const handleBandRun = async () => {
     if (!activeShipment) return;
     setBandRunning(true);
+    setError(null);
     try {
       const res = await api.runBandMesh(activeShipment.report_id);
       onComparisonUpdate(res);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Agent mesh dispatch failed");
+      setError(err instanceof Error ? err.message : "Band team run failed");
     } finally {
       setBandRunning(false);
-    }
-  };
-
-  const handleQuickSimReward = async (strategyId: string, reward: -1 | 0 | 1) => {
-    if (!comparison) return;
-    try {
-      const evId = `EVT-QA-${Date.now()}`;
-      const res = await api.submitFeedback({
-        decision_id: comparison.on_result.decision_id,
-        event_id: evId,
-        strategy_id: strategyId,
-        reward,
-        rationale: `Recorded QA outcome (${reward >= 0 ? `+${reward}` : reward}) from Inspection Workbench`,
-        simulated: true,
-      });
-      setFeedbackBanner(
-        `${strategyId}: Q ${res.q_before.toFixed(3)} → ${res.q_after.toFixed(3)} (${res.retain_status})`
-      );
-      await onRunCompare(comparison.shipment.report_id, false);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Feedback submission failed");
     }
   };
 
   const handleHumanDecision = async (verdict: "RELEASE" | "HOLD" | "REVIEW") => {
     if (!comparison) return;
     try {
-      const res = await api.submitHumanReview(
-        comparison.on_result.decision_id,
-        verdict,
-        "Lead Quality Engineer"
-      );
-      setHumanSignoff(`Signed off: ${res.human_verdict} • ${res.reviewer}`);
+      const res = await api.submitHumanReview(comparison.on_result.decision_id, verdict, "Quality Lead");
+      setHumanSignoff(`Saved final decision: ${res.human_verdict}`);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Human sign-off failed");
+      setError(err instanceof Error ? err.message : "Could not save decision");
     }
   };
 
-  const handoffs = comparison?.band_trace?.handoffs || [];
-  const selectedAgent = handoffs.find((h) => h.step === activeAgentStep) || handoffs[0];
-  const gateVerdict = comparison?.on_result.gate_verdict || "HOLD";
-  const ambientGlow =
-    gateVerdict === "HOLD"
-      ? "from-rose-500/[0.06]"
-      : gateVerdict === "RELEASE"
-      ? "from-emerald-500/[0.06]"
-      : "from-amber-500/[0.06]";
+  const handleFeedback = async (reward: 1 | -1) => {
+    if (!comparison) return;
+    const topStrategy = comparison.on_result.strategies[0]?.strategy_id || "provenance_audit";
+    try {
+      const res = await api.submitFeedback({
+        decision_id: comparison.on_result.decision_id,
+        event_id: `EVT-SIMPLE-${Date.now()}`,
+        strategy_id: topStrategy,
+        reward,
+        rationale: reward === 1 ? "Confirmed helpful check" : "Marked unhelpful",
+        simulated: true,
+      });
+      setFeedbackMsg(
+        `Updated "${topStrategy.replaceAll("_", " ")}" score: ${res.q_before.toFixed(2)} → ${res.q_after.toFixed(2)} (saved in Hindsight)`
+      );
+      await onRunCompare(comparison.shipment.report_id, false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save feedback");
+    }
+  };
+
+  const scItems = comparison?.on_result.evidence.filter((e) => e.kind === "SCAR") || [];
+  const activePol = comparison?.on_result.active_policy;
+  const supPol = comparison?.on_result.superseded_policy;
 
   return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-      {/* PANE 1: Searchable Lot Queue & CoC Drop Target */}
-      <aside className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#08080b] xl:col-span-3 xl:h-[calc(100vh-7.5rem)]">
-        {/* Compact CoC Dropzone */}
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragOver(false);
-            const f = e.dataTransfer.files?.[0];
-            if (f) void handleFile(f);
-          }}
-          className={`border-b border-white/[0.07] p-3 transition ${
-            dragOver ? "bg-white/[0.06]" : "bg-[#0a0a0e]"
-          }`}
-        >
-          <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-dashed border-white/[0.14] bg-[#060608] px-3 py-2.5 text-xs transition hover:border-white/30">
-            <span className="flex items-center gap-2 text-zinc-300">
-              <FileUp className="h-3.5 w-3.5 text-zinc-400" />
-              <span className="font-medium">{uploading ? "Ingesting CoC..." : "Drop or Upload CoC PDF/CSV"}</span>
-            </span>
-            <span className="rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
-              PDF/CSV
-            </span>
+    <div className="space-y-6">
+      {/* STEP 1: Pick a Shipment or Upload a File */}
+      <section
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          const f = e.dataTransfer.files?.[0];
+          if (f) void handleFile(f);
+        }}
+        className={`rounded-2xl border p-6 transition ${
+          dragOver ? "border-white/30 bg-white/[0.04]" : "border-white/[0.08] bg-[#0a0a0d]"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Step 1</span>
+            <h2 className="text-base font-semibold text-white">Choose a Shipment or Upload a Document</h2>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onSelectReportId("RPT-001");
+                setHumanSignoff(null);
+                void onRunCompare("RPT-001", false);
+              }}
+              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.09]"
+            >
+              Try Risky Shipment (KP-261218-L3)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSelectReportId("RPT-025");
+                setHumanSignoff(null);
+                void onRunCompare("RPT-025", false);
+              }}
+              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.09]"
+            >
+              Try Safe Shipment (SM-261218-09)
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+          <select
+            value={selectedReportId}
+            onChange={(e) => {
+              onSelectReportId(e.target.value);
+              setHumanSignoff(null);
+              void onRunCompare(e.target.value, false);
+            }}
+            className="flex-1 rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-white/30 focus:outline-none"
+          >
+            {shipments.map((s) => (
+              <option key={s.report_id} value={s.report_id}>
+                {s.lot_id} — {s.supplier} ({s.part}, {s.qty.toLocaleString()} units, ₹
+                {(s.total_inr / 100000).toFixed(1)}L)
+              </option>
+            ))}
+          </select>
+
+          <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-white">
+            <FileUp className="h-4 w-4" />
+            {uploading ? "Checking file..." : "Upload PDF / CSV"}
             <input
               type="file"
               accept=".pdf,.csv,.txt"
@@ -205,476 +221,275 @@ export default function TabInspection({
           </label>
         </div>
 
-        {/* Search & Filter */}
-        <div className="border-b border-white/[0.06] p-3">
-          <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#040406] px-2.5 py-1.5">
-            <Search className="h-3.5 w-3.5 text-zinc-500" />
-            <input
-              value={queueSearch}
-              onChange={(e) => setQueueSearch(e.target.value)}
-              placeholder="Filter lots or aliases..."
-              className="w-full bg-transparent text-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none"
-            />
-          </div>
-          <div className="mt-2 grid grid-cols-3 gap-1 rounded-lg bg-[#040406] p-0.5 text-[11px]">
-            {(
-              [
-                ["all", "All (25)"],
-                ["risk", "Flagged"],
-                ["clean", "Clean"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setQueueFilter(k)}
-                className={`rounded-md py-1 font-medium transition ${
-                  queueFilter === k ? "bg-white/[0.09] text-zinc-100" : "text-zinc-500 hover:text-zinc-300"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Scrollable Shipment List */}
-        <div className="flex-1 divide-y divide-white/[0.04] overflow-y-auto">
-          {filteredQueue.map((s) => {
-            const isSelected = s.report_id === selectedReportId;
-            const isClean = s.scenario_type === "negative_control";
-            return (
-              <button
-                key={s.report_id}
-                type="button"
-                onClick={() => {
-                  onSelectReportId(s.report_id);
-                  setHumanSignoff(null);
-                  void onRunCompare(s.report_id, false);
-                }}
-                className={`relative flex w-full flex-col gap-1 px-3.5 py-2.5 text-left transition ${
-                  isSelected ? "bg-white/[0.06]" : "hover:bg-white/[0.025]"
-                }`}
-              >
-                {isSelected && <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-r bg-zinc-100" />}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-medium text-zinc-100">{s.lot_id}</span>
-                  <span className="font-mono text-[10px] text-zinc-500">
-                    ₹{(s.total_inr / 100000).toFixed(1)}L
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="truncate text-zinc-400">
-                    {s.supplier} • {s.part_family}
-                  </span>
-                  <span
-                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                      isClean ? "bg-emerald-400/70" : "bg-rose-400/80"
-                    }`}
-                  />
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </aside>
-
-      {/* PANE 2: Center Decision Canvas */}
-      <section className="space-y-4 xl:col-span-5">
-        {uploadError && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
-            {uploadError}
-          </div>
-        )}
-
-        {/* Ambient Header Strip */}
-        <div
-          className={`relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b ${ambientGlow} to-[#08080b] p-5`}
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-base font-semibold tracking-tight text-white">
-                  {activeShipment?.lot_id || "Select Lot"}
-                </span>
-                {comparison && <VerdictPill verdict={comparison.on_result.gate_verdict} />}
-              </div>
-              <p className="mt-1 text-xs text-zinc-400">
-                {activeShipment?.supplier} • {activeShipment?.part} ({activeShipment?.qty.toLocaleString()} units • ₹
-                {activeShipment ? (activeShipment.total_inr / 100000).toFixed(1) : "0"}L)
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={loading || !activeShipment}
-                onClick={() => activeShipment && void onRunCompare(activeShipment.report_id, false)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-50"
-              >
-                <Play className="h-3 w-3" />
-                {loading ? "Running..." : "Re-Evaluate"}
-              </button>
-              <button
-                type="button"
-                disabled={bandRunning || !activeShipment}
-                onClick={() => void handleBandTrigger()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.08] disabled:opacity-50"
-              >
-                <Bot className="h-3.5 w-3.5" />
-                {bandRunning ? "Syncing..." : "Run Band Mesh"}
-              </button>
-            </div>
-          </div>
-
-          {comparison && (
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.07] pt-3 text-[11px]">
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-[#040406] px-2 py-0.5 font-mono text-zinc-300">
-                <Lock className="h-3 w-3 text-emerald-400" />
-                {comparison.input_hash.slice(0, 14)}…
-              </span>
-              <span className="rounded-md border border-white/[0.07] bg-[#040406] px-2 py-0.5 text-zinc-400">
-                Routine: <strong className="text-emerald-300">PASS</strong>
-              </span>
-              <span className="rounded-md border border-white/[0.07] bg-[#040406] px-2 py-0.5 text-zinc-400">
-                Extended:{" "}
-                <strong
-                  className={
-                    comparison.shipment.extended_screen_status === "PASS" ? "text-emerald-300" : "text-amber-300"
-                  }
-                >
-                  {comparison.shipment.extended_screen_status}
-                </strong>
-              </span>
-              {comparison.flipped && (
-                <span className="ml-auto rounded-md border border-white/15 bg-white/[0.07] px-2 py-0.5 font-mono font-medium text-white">
-                  {comparison.off_result.verdict} → {comparison.on_result.gate_verdict}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Unified Split-Diff Counterfactual Spine */}
-        {comparison && (
-          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#08080b]">
-            <div className="grid grid-cols-1 divide-y divide-white/[0.07] md:grid-cols-2 md:divide-x md:divide-y-0">
-              {/* Memory OFF Column */}
-              <div className="p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    Memory OFF
-                  </span>
-                  <VerdictPill verdict={comparison.off_result.verdict} />
-                </div>
-                <p className="mt-2.5 text-xs leading-relaxed text-zinc-400">
-                  {comparison.off_result.reason}
-                </p>
-                <div className="mt-3 font-mono text-[10px] text-zinc-600">
-                  {comparison.off_result.model_used}
-                </div>
-              </div>
-
-              {/* Memory ON Column */}
-              <div className="bg-white/[0.015] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-300">
-                    Memory ON
-                  </span>
-                  <VerdictPill verdict={comparison.on_result.gate_verdict} />
-                </div>
-
-                {comparison.on_result.memory_status !== "OK" && (
-                  <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
-                    {comparison.on_result.memory_status}: {comparison.on_result.memory_error}
-                  </div>
-                )}
-
-                <p className="mt-2.5 text-xs leading-relaxed text-zinc-200">
-                  {comparison.on_result.reason}
-                </p>
-
-                {comparison.on_result.hop_path.length > 0 && (
-                  <div className="mt-3 flex flex-wrap items-center gap-1">
-                    {comparison.on_result.hop_path.slice(0, 3).map((hop, idx) => (
-                      <span
-                        key={idx}
-                        className="rounded border border-white/[0.07] bg-[#040406] px-1.5 py-0.5 text-[10px] text-zinc-400"
-                      >
-                        {hop.split(": ")[1] || hop}
-                      </span>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => onOpenGraph(comparison.shipment.supplier)}
-                      className="ml-auto text-[11px] text-zinc-300 underline decoration-white/25 underline-offset-4 hover:text-white"
-                    >
-                      Graph →
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* SECOM SVG Z-Score Chart */}
-        {comparison && (
-          <SecomDriftChart
-            secomRefId={comparison.secom_context.secom_ref_id}
-            waferLabel={comparison.secom_context.wafer_label}
-            rmsZ={comparison.secom_context.rms_zscore}
-            maxAbsZ={comparison.secom_context.max_abs_zscore}
-            driftLevel={comparison.secom_context.drift_level}
-            anomalies={comparison.secom_context.anomalous_sensors}
-            topReadings={comparison.secom_context.top_sensor_readings}
-          />
-        )}
-
-        {/* Interactive 5-Agent Band Mesh Pipeline */}
-        {comparison && (
-          <div className="rounded-2xl border border-white/[0.08] bg-[#08080b] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-xs font-medium text-zinc-200">
-                <Bot className="h-3.5 w-3.5 text-zinc-400" />
-                5-Agent Band Mesh Pipeline
-              </span>
-              <span className="rounded-full border border-white/10 bg-[#040406] px-2 py-0.5 font-mono text-[10px] text-zinc-400">
-                {comparison.band_trace?.band_status || health?.band.status}
-              </span>
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-              {handoffs.map((step) => {
-                const active = step.step === activeAgentStep;
-                return (
-                  <button
-                    key={step.step}
-                    type="button"
-                    onClick={() => setActiveAgentStep(step.step)}
-                    className={`min-w-0 rounded-lg border px-2 py-2 text-left transition ${
-                      active
-                        ? "border-white/30 bg-white/[0.08] text-white"
-                        : "border-white/[0.07] bg-[#040406] text-zinc-400 hover:border-white/15"
-                    }`}
-                  >
-                    <div className="truncate text-[10px] font-medium">{step.agent}</div>
-                    <div className="mt-0.5 truncate font-mono text-[9px] text-zinc-500">{step.state}</div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {selectedAgent && (
-              <div className="mt-3 rounded-xl border border-white/[0.06] bg-[#040406] p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="font-medium text-zinc-200">
-                    {selectedAgent.agent} → <span className="font-mono text-zinc-400">{selectedAgent.target_mention}</span>
-                  </span>
-                  <span className="font-mono text-[10px] text-zinc-500">Handoff {selectedAgent.step}/5</span>
-                </div>
-                <pre className="mt-2 max-h-28 overflow-auto font-mono text-[10px] text-zinc-400">
-                  {JSON.stringify(selectedAgent.payload, null, 2)}
-                </pre>
-              </div>
-            )}
-          </div>
+        {activeShipment && (
+          <p className="mt-3 text-xs text-zinc-400">
+            Selected: <strong className="text-zinc-200">{activeShipment.qty.toLocaleString()}× {activeShipment.part}</strong>{" "}
+            worth <strong className="text-zinc-200">₹{(activeShipment.total_inr / 100000).toFixed(1)}L</strong> from{" "}
+            <strong className="text-zinc-200">{activeShipment.supplier}</strong> • Routine factory tests:{" "}
+            <span className="text-emerald-300">Passed</span> • Extended stress screen:{" "}
+            <span className={activeShipment.extended_screen_status === "PASS" ? "text-emerald-300" : "text-amber-300"}>
+              {activeShipment.extended_screen_status.replaceAll("_", " ")}
+            </span>
+          </p>
         )}
       </section>
 
-      {/* PANE 3: Right Inspector Drawer */}
-      <aside className="flex flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#08080b] xl:col-span-4 xl:h-[calc(100vh-7.5rem)]">
-        <div className="flex items-center gap-1 border-b border-white/[0.07] bg-[#0a0a0e] p-2">
-          {(
-            [
-              ["evidence", "Audit Trail"],
-              ["actions", "Disposition & RL"],
-              ["json", "Raw JSON"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setInspectorTab(id)}
-              className={`flex-1 rounded-lg py-1.5 text-xs font-medium transition ${
-                inspectorTab === id
-                  ? "bg-white/[0.09] text-white"
-                  : "text-zinc-500 hover:text-zinc-300"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+      {error && (
+        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+          {error}
         </div>
+      )}
 
-        <div className="flex-1 overflow-y-auto p-4">
-          {!comparison && <div className="text-xs text-zinc-500">Select a shipment lot to inspect.</div>}
+      {loading && (
+        <div className="rounded-2xl border border-white/[0.06] bg-[#0a0a0d] p-8 text-center text-sm text-zinc-400">
+          Checking supplier memory, factory rules, and sensor telemetry...
+        </div>
+      )}
 
-          {comparison && inspectorTab === "evidence" && (
-            <div className="space-y-4">
-              {comparison.on_result.redactions.length > 0 && (
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.04] p-3">
-                  <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Memory Defense Redactions ({comparison.on_result.redactions.length})
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {comparison.on_result.redactions.map((r, i) => (
-                      <span
-                        key={i}
-                        className="rounded border border-emerald-500/30 bg-black/40 px-2 py-0.5 font-mono text-[10px] text-emerald-200"
-                      >
-                        {r.masked}
-                      </span>
-                    ))}
-                  </div>
+      {/* STEP 2: Simple Side-by-Side Comparison */}
+      {comparison && !loading && (
+        <section className="space-y-4">
+          <div>
+            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Step 2</span>
+            <h2 className="text-base font-semibold text-white">Does History Change the Decision?</h2>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {/* Standard AI (No Memory) */}
+            <div className="rounded-2xl border border-white/[0.08] bg-[#0a0a0d] p-6">
+              <div className="text-xs font-medium text-zinc-500">Without Memory (Standard AI)</div>
+              <div className="mt-3">
+                <SimpleVerdictBadge verdict={comparison.off_result.verdict} />
+              </div>
+              <p className="mt-4 text-sm leading-relaxed text-zinc-300">{comparison.off_result.reason}</p>
+            </div>
+
+            {/* ScarTrace (With Hindsight Memory) */}
+            <div className="rounded-2xl border border-white/[0.16] bg-[#0d0d11] p-6">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-zinc-300">With ScarTrace Memory</span>
+                {comparison.flipped && (
+                  <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white">
+                    Decision Changed
+                  </span>
+                )}
+              </div>
+              <div className="mt-3">
+                <SimpleVerdictBadge verdict={comparison.on_result.gate_verdict} />
+              </div>
+
+              {comparison.on_result.memory_status !== "OK" && (
+                <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  Memory service unreachable — escalated for safety.
                 </div>
               )}
 
-              <div className="relative space-y-3 pl-4 before:absolute before:inset-y-1 before:left-1.5 before:w-px before:bg-white/[0.08]">
-                {comparison.on_result.evidence.map((ev, idx) => {
-                  const isSuperseded = ev.status === "SUPERSEDED" || ev.status === "EXPIRED";
-                  const dotColor = isSuperseded
-                    ? "bg-zinc-600"
-                    : ev.kind === "SCAR"
-                    ? "bg-rose-400"
-                    : ev.kind === "POLICY_ACTIVE"
-                    ? "bg-amber-400"
-                    : "bg-zinc-300";
-                  return (
-                    <div key={`${ev.id}-${idx}`} className="relative">
-                      <span className={`absolute -left-[13px] top-1.5 h-2 w-2 rounded-full ${dotColor}`} />
-                      <div
-                        className={`rounded-xl border p-3 text-xs ${
-                          isSuperseded
-                            ? "border-white/[0.04] bg-[#040406] opacity-55"
-                            : "border-white/[0.07] bg-[#050508]"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className={`font-medium ${isSuperseded ? "line-through text-zinc-500" : "text-zinc-100"}`}>
-                            {ev.title}
-                          </span>
-                          <span className="shrink-0 rounded border border-white/[0.07] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
-                            {ev.status}
-                          </span>
-                        </div>
-                        <p className={`mt-1 text-[11px] leading-relaxed text-zinc-400 ${isSuperseded ? "line-through" : ""}`}>
-                          {ev.detail}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+              <p className="mt-4 text-sm leading-relaxed text-zinc-200">{comparison.on_result.reason}</p>
 
-          {comparison && inspectorTab === "actions" && (
-            <div className="space-y-5">
-              {/* Human Authority */}
-              <div className="rounded-xl border border-white/[0.08] bg-[#050508] p-4">
-                <h4 className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                  <UserCheck className="h-3.5 w-3.5 text-zinc-300" />
-                  Human Quality Sign-Off
-                </h4>
-                <p className="mt-1 text-[11px] text-zinc-500">
-                  Final lot release or quarantine requires human reviewer sign-off.
-                </p>
-                <div className="mt-3 grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handleHumanDecision("HOLD")}
-                    className="rounded-lg border border-rose-500/30 bg-rose-500/10 py-2 text-[11px] font-medium text-rose-200 transition hover:bg-rose-500/20"
-                  >
-                    HOLD
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleHumanDecision("REVIEW")}
-                    className="rounded-lg border border-amber-500/30 bg-amber-500/10 py-2 text-[11px] font-medium text-amber-200 transition hover:bg-amber-500/20"
-                  >
-                    REVIEW
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleHumanDecision("RELEASE")}
-                    className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 py-2 text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/20"
-                  >
-                    RELEASE
-                  </button>
-                </div>
-                {humanSignoff && (
-                  <div className="mt-2.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-200">
-                    {humanSignoff}
+              {/* Plain-English Key Findings */}
+              <div className="mt-5 space-y-2 border-t border-white/[0.08] pt-4 text-xs text-zinc-300">
+                {comparison.on_result.hop_path.length > 0 && (
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-zinc-500">Supply chain trace: </span>
+                      <span>
+                        {comparison.on_result.hop_path
+                          .slice(0, 3)
+                          .map((h) => h.split(": ")[1] || h)
+                          .join(" → ")}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSupplierTab(comparison.shipment.supplier)}
+                      className="shrink-0 text-zinc-200 underline decoration-white/30 underline-offset-4 hover:text-white"
+                    >
+                      View details
+                    </button>
                   </div>
                 )}
-              </div>
 
-              {/* Contextual Bandit Controls */}
-              <div className="rounded-xl border border-white/[0.08] bg-[#050508] p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="flex items-center gap-1.5 text-xs font-semibold text-zinc-100">
-                    <Sparkles className="h-3.5 w-3.5 text-zinc-300" />
-                    Strategy Confidence (RL)
-                  </h4>
-                  <span className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[9px] text-zinc-400">
-                    SANDBOX
+                {scItems.length > 0 && (
+                  <div>
+                    <span className="text-zinc-500">Past failures found: </span>
+                    <span className="text-rose-300">{scItems.map((s) => s.id).join(", ")}</span>
+                  </div>
+                )}
+
+                {activePol && (
+                  <div>
+                    <span className="text-zinc-500">Required safety rule: </span>
+                    <span className="text-amber-300">
+                      {activePol.id} ({activePol.required_test.replaceAll("_", " ")})
+                    </span>
+                    {supPol && (
+                      <span className="ml-2 text-zinc-500 line-through">old {supPol.id}</span>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <span className="text-zinc-500">Factory sensor check: </span>
+                  <span
+                    className={
+                      comparison.secom_context.drift_level === "HIGH"
+                        ? "text-rose-300"
+                        : comparison.secom_context.drift_level === "MODERATE"
+                        ? "text-amber-300"
+                        : "text-emerald-300"
+                    }
+                  >
+                    {comparison.secom_context.drift_level === "HIGH"
+                      ? "Unusual sensor readings detected"
+                      : comparison.secom_context.drift_level === "MODERATE"
+                      ? "Moderate sensor variation"
+                      : "Normal sensor readings"}
                   </span>
                 </div>
-                <div className="mt-3 space-y-2.5">
-                  {comparison.on_result.strategies.slice(0, 4).map((st) => (
-                    <div key={st.strategy_id} className="rounded-lg border border-white/[0.06] bg-[#08080b] p-2.5 text-xs">
-                      <div className="flex items-center justify-between">
-                        <span className="font-medium text-zinc-200">{st.display_name}</span>
-                        <span className="font-mono text-[11px] text-zinc-300">{st.q_score.toFixed(3)}</span>
-                      </div>
-                      <div className="mt-2 flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => void handleQuickSimReward(st.strategy_id, 1)}
-                          className="flex-1 rounded border border-emerald-500/25 bg-emerald-500/10 py-1 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/20"
-                        >
-                          +1 Verified
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleQuickSimReward(st.strategy_id, -1)}
-                          className="flex-1 rounded border border-rose-500/25 bg-rose-500/10 py-1 text-[10px] font-medium text-rose-300 hover:bg-rose-500/20"
-                        >
-                          -1 Failed
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {feedbackBanner && (
-                  <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-mono text-[10px] text-zinc-200">
-                    {feedbackBanner}
+
+                {comparison.on_result.redactions.length > 0 && (
+                  <div className="flex items-center gap-1.5 text-emerald-300">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Auto-redacted {comparison.on_result.redactions.length} sensitive item(s) before storing in memory
                   </div>
                 )}
               </div>
             </div>
-          )}
+          </div>
+        </section>
+      )}
 
-          {comparison && inspectorTab === "json" && (
-            <div className="space-y-3">
-              <div>
-                <div className="mb-1 font-mono text-[10px] uppercase text-zinc-500">Memory OFF Output</div>
-                <pre className="overflow-auto rounded-xl border border-white/[0.06] bg-[#040406] p-3 font-mono text-[10px] text-zinc-400">
-                  {JSON.stringify(comparison.off_result.raw_json, null, 2)}
-                </pre>
+      {/* STEP 3: Simple Actions */}
+      {comparison && !loading && (
+        <section className="rounded-2xl border border-white/[0.08] bg-[#0a0a0d] p-6">
+          <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Step 3</span>
+          <h2 className="text-base font-semibold text-white">Your Decision & Next Steps</h2>
+
+          <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
+            {/* Final Human Sign-off */}
+            <div>
+              <div className="flex items-center gap-2 text-xs font-medium text-zinc-300">
+                <UserCheck className="h-4 w-4 text-zinc-400" />
+                Final Human Sign-Off
               </div>
-              <div>
-                <div className="mb-1 font-mono text-[10px] uppercase text-zinc-500">Memory ON Output</div>
-                <pre className="overflow-auto rounded-xl border border-white/[0.06] bg-[#040406] p-3 font-mono text-[10px] text-zinc-300">
-                  {JSON.stringify(comparison.on_result.raw_json, null, 2)}
-                </pre>
+              <p className="mt-1 text-xs text-zinc-500">
+                You always have the final call on whether this shipment enters inventory.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleHumanDecision("HOLD")}
+                  className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
+                >
+                  Confirm Hold
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleHumanDecision("REVIEW")}
+                  className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
+                >
+                  Send to Review
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleHumanDecision("RELEASE")}
+                  className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20"
+                >
+                  Approve Release
+                </button>
+              </div>
+              {humanSignoff && <p className="mt-2.5 text-xs text-emerald-300">{humanSignoff}</p>}
+            </div>
+
+            {/* Band Agent Mesh + Feedback */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-zinc-300">Team Review & Learning</span>
+                <button
+                  type="button"
+                  disabled={bandRunning}
+                  onClick={() => void handleBandRun()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.09] disabled:opacity-50"
+                >
+                  <Bot className="h-3.5 w-3.5" />
+                  {bandRunning ? "Sending to Band..." : "Run 5-Agent Band Check"}
+                </button>
+              </div>
+
+              {comparison.band_trace?.band_status === "LIVE_SYNCED" && (
+                <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+                  Sent live to all 5 agents in your Band room ({health?.band.room_id.slice(0, 8)}…).
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="text-xs text-zinc-500">Was this check helpful?</span>
+                <button
+                  type="button"
+                  onClick={() => void handleFeedback(1)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/[0.08]"
+                >
+                  <ThumbsUp className="h-3 w-3" /> Yes (+1)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleFeedback(-1)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-200 hover:bg-white/[0.08]"
+                >
+                  <ThumbsDown className="h-3 w-3" /> No (-1)
+                </button>
+              </div>
+              {feedbackMsg && <p className="text-xs text-zinc-300">{feedbackMsg}</p>}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Optional Collapsible Technical Details */}
+      {comparison && !loading && (
+        <div className="rounded-2xl border border-white/[0.06] bg-[#08080b]">
+          <button
+            type="button"
+            onClick={() => setShowTechDetails((v) => !v)}
+            className="flex w-full items-center justify-between px-5 py-3.5 text-xs font-medium text-zinc-400 transition hover:text-zinc-200"
+          >
+            <span className="flex items-center gap-2">
+              {showTechDetails ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+              Show Technical Details (Sensor Chart, SHA-256 Hash, Agent Trace & Raw JSON)
+            </span>
+            <span className="font-mono text-[10px] text-zinc-600">{comparison.input_hash.slice(0, 12)}…</span>
+          </button>
+
+          {showTechDetails && (
+            <div className="space-y-4 border-t border-white/[0.06] p-5">
+              <SecomDriftChart
+                secomRefId={comparison.secom_context.secom_ref_id}
+                waferLabel={comparison.secom_context.wafer_label}
+                rmsZ={comparison.secom_context.rms_zscore}
+                maxAbsZ={comparison.secom_context.max_abs_zscore}
+                driftLevel={comparison.secom_context.drift_level}
+                anomalies={comparison.secom_context.anomalous_sensors}
+                topReadings={comparison.secom_context.top_sensor_readings}
+              />
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                  <div className="mb-1 text-[11px] font-medium text-zinc-500">Memory OFF Raw JSON</div>
+                  <pre className="max-h-52 overflow-auto rounded-xl border border-white/[0.06] bg-[#040406] p-3 font-mono text-[10px] text-zinc-400">
+                    {JSON.stringify(comparison.off_result.raw_json, null, 2)}
+                  </pre>
+                </div>
+                <div>
+                  <div className="mb-1 text-[11px] font-medium text-zinc-500">Memory ON Raw JSON</div>
+                  <pre className="max-h-52 overflow-auto rounded-xl border border-white/[0.06] bg-[#040406] p-3 font-mono text-[10px] text-zinc-300">
+                    {JSON.stringify(comparison.on_result.raw_json, null, 2)}
+                  </pre>
+                </div>
               </div>
             </div>
           )}
         </div>
-      </aside>
+      )}
     </div>
   );
 }
