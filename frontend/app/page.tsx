@@ -65,14 +65,10 @@ export default function HomePage() {
       .then(([h, s]) => {
         setHealth(h);
         setShipments(s.shipments);
-        if (s.shipments.length > 0) {
-          void runCompare("RPT-001", false, "normal");
-        }
       })
       .catch((err) => {
         setBootError(err instanceof Error ? err.message : "Backend API unreachable");
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const allReady =
@@ -151,7 +147,10 @@ export default function HomePage() {
               inspectionDepth={inspectionDepth}
               onChangeDepth={(d) => {
                 setInspectionDepth(d);
-                if (selectedReportId) return runCompare(selectedReportId, false, d);
+                if (comparison && selectedReportId) {
+                  return runCompare(selectedReportId, false, d);
+                }
+                return Promise.resolve();
               }}
               comparison={comparison}
               loading={loading}

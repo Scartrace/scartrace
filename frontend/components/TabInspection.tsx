@@ -111,8 +111,8 @@ export default function TabInspection({
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [bandRunning, setBandRunning] = useState(false);
 
-  // Progressive step visibility & wave handoff state matching `scartrace _ games.html`
-  const [visibleStage, setVisibleStage] = useState<1 | 2 | 3 | 4>(2);
+  // Progressive step visibility & wave handoff state: starts strictly on Step 1 until upload/sample
+  const [visibleStage, setVisibleStage] = useState<1 | 2 | 3 | 4>(1);
   const [motionMode, setMotionMode] = useState<MotionStyle>("split");
   const [revealNonce, setRevealNonce] = useState(0);
   const [handoff, setHandoff] = useState<{
@@ -123,8 +123,7 @@ export default function TabInspection({
   const transitionIdRef = useRef(0);
   const handoffElRef = useRef<HTMLDivElement | null>(null);
 
-  const activeShipment =
-    comparison?.shipment || shipments.find((s) => s.report_id === selectedReportId) || shipments[0];
+  const activeShipment = comparison?.shipment || null;
 
   const scrollIntoCenterOrStart = (id: string, block: ScrollLogicalPosition) => {
     window.requestAnimationFrame(() => {
@@ -140,29 +139,33 @@ export default function TabInspection({
   const transitionWithWave = async (
     targetStage: 2 | 3 | 4,
     label: string,
-    asyncWork?: () => Promise<void>
+    asyncWork?: () => Promise<boolean | void>
   ) => {
     const tid = ++transitionIdRef.current;
     const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const minWaveMs = reduced ? 0 : 950;
+    const minWaveMs = reduced ? 0 : 1000;
 
     setHandoff({ active: true, targetStage, label });
     window.requestAnimationFrame(() => {
       handoffElRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
     });
 
+    let ok = true;
     try {
-      await Promise.all([
-        asyncWork ? asyncWork() : Promise.resolve(),
+      const [workResult] = await Promise.all([
+        asyncWork ? asyncWork() : Promise.resolve(true),
         new Promise<void>((resolve) => window.setTimeout(resolve, minWaveMs)),
       ]);
+      if (workResult === false) ok = false;
     } finally {
       if (transitionIdRef.current === tid) {
         setHandoff(null);
-        setVisibleStage((prev) => (targetStage === 2 ? 2 : (Math.max(prev, targetStage) as 1 | 2 | 3 | 4)));
-        setRevealNonce((n) => n + 1);
-        const targetId = targetStage === 2 ? "stage2" : targetStage === 3 ? "stage3" : "agentPanel";
-        scrollIntoCenterOrStart(targetId, "start");
+        if (ok) {
+          setVisibleStage((prev) => (targetStage === 2 ? 2 : (Math.max(prev, targetStage) as 1 | 2 | 3 | 4)));
+          setRevealNonce((n) => n + 1);
+          const targetId = targetStage === 2 ? "stage2" : targetStage === 3 ? "stage3" : "agentPanel";
+          scrollIntoCenterOrStart(targetId, "start");
+        }
       }
     }
   };
@@ -178,13 +181,16 @@ export default function TabInspection({
     setError(null);
     setHumanSignoff(null);
     setChosenDecision(null);
+    setVisibleStage(1);
     await transitionWithWave(2, `Scanning ${file.name} • matching historical evidence`, async () => {
       try {
         const res = await api.ingestDoc(file, false, inspectionDepth);
         setUploadedFileName(file.name);
         onComparisonUpdate(res);
+        return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not read that file");
+        return false;
       } finally {
         setUploading(false);
       }
@@ -196,12 +202,18 @@ export default function TabInspection({
     onSelectReportId(reportId);
     setHumanSignoff(null);
     setChosenDecision(null);
+    setVisibleStage(1);
     await transitionWithWave(2, label, async () => {
       await onRunCompare(reportId, false);
+      return true;
     });
   };
 
   const handleDepthChange = async (depth: InspectionDepth) => {
+    if (!comparison) {
+      await onChangeDepth(depth);
+      return;
+    }
     const label =
       depth === "deep"
         ? "Running deep forensic audit • checking history & sensors"
@@ -210,6 +222,7 @@ export default function TabInspection({
         : "Connecting shipment signals to supplier memory";
     await transitionWithWave(2, label, async () => {
       await onChangeDepth(depth);
+      return true;
     });
   };
 
@@ -221,8 +234,10 @@ export default function TabInspection({
       try {
         const res = await api.runBandMesh(activeShipment.report_id, inspectionDepth);
         onComparisonUpdate(res);
+        return true;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Band team run failed");
+        return false;
       } finally {
         setBandRunning(false);
       }
@@ -349,7 +364,7 @@ export default function TabInspection({
           </select>
           <button
             type="button"
-            disabled={Boolean(handoff?.active || uploading || loading || bandRunning)}
+            disabled={visibleStage < 2 || Boolean(handoff?.active || uploading || loading || bandRunning)}
             onClick={() => {
               const target = visibleStage >= 4 && hasBandVerdict ? 4 : visibleStage >= 3 ? 3 : 2;
               void transitionWithWave(
@@ -934,8 +949,8 @@ export default function TabInspection({
         </section>
       )}
 
-      {/* 8. `#technical` SIMPLE PLAIN-ENGLISH BREAKDOWN */}
-      {comparison && !loading && (
+      {/* 8. `#technical` SIMPLE PLAIN-ENGLISH BREAKDOWN (revealed with Step 4 after agent review) */}
+      {comparison && !loading && visibleStage >= 4 && !handoff?.active && (
         <section id="technical" className="scar-card portfolio-reactive scroll-mt-24 overflow-hidden">
           <button
             type="button"
