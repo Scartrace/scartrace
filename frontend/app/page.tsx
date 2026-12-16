@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Shield } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ComparisonResponse, HealthStatus, InspectionDepth, Shipment } from "@/lib/types";
+import { AmbientBackdrop } from "@/components/AmbientBackdrop";
 import TabInspection from "@/components/TabInspection";
 import TabSupplyAndRules from "@/components/TabSupplyGraph";
 import TabLearningBenchmark from "@/components/TabLearningBenchmark";
@@ -85,29 +86,33 @@ export default function HomePage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#050507] text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#050507]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
-              <Shield className="h-4 w-4 text-zinc-100" />
+    <div className="relative min-h-screen bg-black text-[#f5f5f5]">
+      <AmbientBackdrop />
+
+      <header className="sticky top-0 z-30 border-b border-[#aef6cf]/15 bg-[#08090b]/88 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-[#f5f5f5] text-[#08090b] shadow-sm">
+              <Shield className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-sm font-semibold text-white">ScarTrace</div>
-              <div className="text-[11px] text-zinc-500">Supply-Chain Quality Assistant</div>
+              <div className="text-[17px] font-semibold tracking-tight text-white">ScarTrace</div>
+              <div className="text-[11px] text-zinc-400">
+                Autonomous Supply Chain Quality Intelligence
+              </div>
             </div>
           </div>
 
-          <nav className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-[#0a0a0d] p-1">
+          <nav className="flex flex-wrap items-center gap-1 rounded-full border border-white/10 bg-[#131417] p-1">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`rounded-full px-4 py-1.5 text-xs font-medium transition ${
                   activeTab === tab.id
-                    ? "bg-white/[0.1] text-white"
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? "bg-[#efefef] font-semibold text-[#101014]"
+                    : "text-zinc-400 hover:text-white"
                 }`}
               >
                 {tab.label}
@@ -116,19 +121,23 @@ export default function HomePage() {
           </nav>
 
           <div
-            title={`Memory: ${health?.hindsight.status || "..."} | Band: ${health?.band.status || "..."} | AI: ${health?.groq.configured ? "LIVE" : "FALLBACK"}`}
-            className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#0a0a0d] px-3 py-1 text-[11px] text-zinc-300"
+            title={`Memory: ${health?.hindsight.status || "..."} | Team Review: ${health?.band.status || "..."} | AI: ${health?.groq.configured ? "LIVE" : "READY"}`}
+            className="inline-flex items-center gap-2 rounded-full border border-[#aef6cf]/25 bg-[#0c110e] px-3.5 py-1.5 text-[11px] text-zinc-200"
           >
-            <span className={`h-2 w-2 rounded-full ${allReady ? "bg-emerald-400" : "bg-amber-400"}`} />
+            <span
+              className={`h-2 w-2 rounded-full ${
+                allReady ? "bg-[#aef6cf] shadow-[0_0_8px_#5fe6a0]" : "bg-amber-400"
+              }`}
+            />
             {allReady ? "All Systems Ready" : "Checking Systems"}
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <main className="relative z-10 mx-auto max-w-6xl px-5 py-7 sm:px-8">
         {bootError && (
-          <div className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
-            {bootError}
+          <div className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
+            Could not reach the ScarTrace local server: {bootError}. Start the backend on port 8000 and refresh.
           </div>
         )}
 
@@ -164,6 +173,10 @@ export default function HomePage() {
           )}
         </div>
       </main>
+
+      <footer className="relative z-10 border-t border-white/[0.06] py-6 text-center text-[11px] text-zinc-500">
+        ScarTrace Quality Intelligence · Automated document detection · Persistent supplier memory &amp; plain-English audit trails
+      </footer>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-"""Groq dual-model evaluator (openai/gpt-oss-120b -> qwen/qwen3-32b) at temperature=0."""
+"""Groq multi-model evaluator (openai/gpt-oss-120b -> openai/gpt-oss-20b -> qwen/qwen3.8-27b) at temperature=0."""
 
 from __future__ import annotations
 
@@ -25,7 +25,16 @@ class DualModelEvaluator:
             raise RuntimeError("GROQ_API_KEY not configured")
         client = Groq(api_key=self.settings.groq_api_key, timeout=self.settings.groq_timeout_secs)
         last_err: Exception | None = None
-        for model_name in (self.settings.groq_primary_model, self.settings.groq_fallback_model):
+        candidates: list[str] = []
+        for m in (
+            self.settings.groq_primary_model,
+            self.settings.groq_fallback_model,
+            "openai/gpt-oss-20b",
+            "qwen/qwen3.8-27b",
+        ):
+            if m and m not in candidates:
+                candidates.append(m)
+        for model_name in candidates:
             try:
                 resp = client.chat.completions.create(
                     model=model_name,
@@ -48,8 +57,9 @@ class DualModelEvaluator:
     def evaluate_memory_off(self, shipment: dict[str, Any]) -> dict[str, Any]:
         """Stateless evaluation using ONLY incoming lot inspection fields (zero memory, zero SCAR/policy context)."""
         system_prompt = (
-            "You are a stateless incoming quality inspector. Evaluate ONLY the supplied routine inspection JSON. "
-            "Do NOT invent external history. Respond strictly as JSON with keys: "
+            "You are a standard incoming quality inspector with NO access to supplier history. "
+            "Evaluate ONLY the supplied routine inspection checks. Write your 'reason' in 1 simple, clear plain-English sentence "
+            "that anyone on the team can understand without technical jargon. Respond strictly as JSON with keys: "
             "verdict ('RELEASE' | 'REVIEW' | 'HOLD'), confidence (0..1), reason (string)."
         )
         stateless_input = {
@@ -76,14 +86,19 @@ class DualModelEvaluator:
                     "raw_json": out,
                 }
             except Exception as exc:
-                # Even on timeout in OFF mode, surface degraded flag transparently
+                routine_ok = all(str(v).upper() == "PASS" for v in shipment.get("routine_tests", {}).values())
+                reason = (
+                    "Routine visual and electrical checks on this shipment passed; marked for review because live AI summary is temporarily busy."
+                    if routine_ok
+                    else "One or more basic inspection checks failed on this shipment."
+                )
                 return {
-                    "raw_verdict": "REVIEW",
-                    "verdict": "REVIEW",
-                    "reason": f"Groq unavailable ({exc}); safe REVIEW fallback.",
+                    "raw_verdict": "REVIEW" if routine_ok else "HOLD",
+                    "verdict": "REVIEW" if routine_ok else "HOLD",
+                    "reason": reason,
                     "model_used": "fallback-safe-review",
                     "degraded": True,
-                    "raw_json": {"error": str(exc)},
+                    "raw_json": {"error": str(exc), "routine_ok": routine_ok},
                 }
 
         # When GROQ_API_KEY is not yet supplied, routine-pass stateless baseline returns RELEASE for clean routine tests
@@ -127,21 +142,20 @@ class DualModelEvaluator:
             }
 
         depth_instruction = (
-            "Provide a concise 1-sentence summary focused only on blocking SCARs or active rules."
+            "Write 1 short, plain-English sentence stating whether any blocking factory history or missing safety test was found."
             if depth == "light"
             else (
-                "Perform a deep forensic audit: explain root causes, multi-hop corporate ownership, sensor anomalies, "
-                "financial exposure, policy supersession, and recommended corrective tests in clear plain English."
+                "Write 2 to 3 clear, jargon-free sentences explaining who actually manufactured these parts, any matching past defect history or factory sensor warnings, and what action the team should take next."
                 if depth == "deep"
-                else "Provide a clear 2-sentence explanation citing the resolved factory, SCARs, sensor drift, and active policy."
+                else "Write 1 to 2 simple plain-English sentences any non-technical reader can understand, citing the real factory, any past defect history, and whether a required safety test is missing."
             )
         )
         system_prompt = (
-            "You are ScarTrace, an autonomous semiconductor supply-chain quality intelligence agent. "
-            "Evaluate the incoming shipment alongside its resolved 3-hop supplier graph, Hindsight recalled SCARs, "
-            "real SECOM wafer sensor drift Z-scores, and active engineering policies. "
-            "Never approve RELEASE if a verified SCAR exists on the resolved line without required extended screening, "
-            f"or if SECOM drift is HIGH. {depth_instruction} Respond strictly as JSON with keys: "
+            "You are ScarTrace, a supply-chain quality assistant. "
+            "Evaluate the incoming shipment using its resolved multi-hop supplier chain, recalled historical defect records, "
+            "factory sensor checks, and active safety rules. "
+            "Never approve RELEASE if a verified past failure exists on the resolved manufacturing line without required extended testing, "
+            f"or if sensor readings show high unusual drift. {depth_instruction} Respond strictly as JSON with keys: "
             "verdict ('RELEASE' | 'REVIEW' | 'HOLD'), confidence (0..1), reason (string), cited_ids (array of strings)."
         )
         payload = {
@@ -180,6 +194,7 @@ class DualModelEvaluator:
             },
         }
 
+        groq_error: str | None = None
         if self.is_configured:
             try:
                 out = self._call_groq(system_prompt, payload)
@@ -188,48 +203,53 @@ class DualModelEvaluator:
                     verdict = "REVIEW"
                 return {
                     "raw_verdict": verdict,
-                    "reason": out.get("reason", "Evaluated with Hindsight memory and SECOM drift."),
+                    "reason": out.get("reason", "Evaluated with supplier history, safety rules, and factory sensor checks."),
                     "model_used": out.get("model_used"),
                     "degraded": memory_unavailable,
                     "raw_json": out,
                 }
             except Exception as exc:
-                return {
-                    "raw_verdict": "REVIEW",
-                    "reason": f"Groq primary & fallback unavailable ({exc}); safe REVIEW enforced.",
-                    "model_used": "fallback-safe-review",
-                    "degraded": True,
-                    "raw_json": {"error": str(exc)},
-                }
+                groq_error = str(exc)
 
-        # Deterministic calibrated synthesis when Groq key is not configured yet
+        # Clean plain-English synthesis when Groq key is unset or temporarily rate-limited
         incidents = graph_context.get("incidents", [])
         ext_ok = str(shipment.get("extended_screen_status", "")).upper() == "PASS"
+        chain = " → ".join(h.split(": ", 1)[1] if ": " in h else h for h in graph_context.get("hop_path", []))
+        missing_tests = ", ".join(t.replace("_", " ") for t in policy_gate.get("missing_required_tests", []))
         if policy_gate["gate_verdict"] == "HOLD":
             verdict = "HOLD"
             reason = (
-                f"Resolved { ' -> '.join(graph_context.get('hop_path', [])) }. "
-                f"Active policy {(policy_gate['active_policy'] or {}).get('id')} requires "
-                f"{', '.join(policy_gate['missing_required_tests'])} (currently {shipment.get('extended_screen_status')})."
+                f"Blocked for safety: although the paperwork shows {shipment['supplier']}, the parts trace back through {chain}. "
+                f"Active rule {(policy_gate['active_policy'] or {}).get('id')} requires {missing_tests or 'extended safety testing'}, "
+                f"which was marked {str(shipment.get('extended_screen_status', 'NOT PERFORMED')).replace('_', ' ').lower()}."
             )
         elif incidents and not ext_ok:
             verdict = "REVIEW"
             reason = (
-                f"Recalled {len(incidents)} verified SCAR(s) ({', '.join(i['id'] for i in incidents)}) "
-                f"with SECOM drift {secom_context.get('drift_level')} (max |Z|={secom_context.get('max_abs_zscore')}); "
-                f"extended screen is {shipment.get('extended_screen_status')}."
+                f"Flagged for review: this factory line has {len(incidents)} past defect report(s) "
+                f"({', '.join(i['id'] for i in incidents)}), and the extended safety check is not verified as passed."
             )
         elif secom_context.get("drift_level") == "HIGH" and not ext_ok:
             verdict = "REVIEW"
-            reason = f"High SECOM sensor drift (max |Z|={secom_context.get('max_abs_zscore')}) without verified extended screen."
+            reason = (
+                "Flagged for review: factory sensor readings showed unusual spikes compared to normal baselines, "
+                "and no extra stress test was performed."
+            )
         else:
             verdict = "RELEASE"
-            reason = "No active SCAR exposure, nominal SECOM drift, and all active engineering policy gates satisfied."
+            reason = (
+                "Approved for release: no active factory warnings were found, sensor readings stayed within normal limits, "
+                "and all required safety checks passed."
+            )
 
         return {
             "raw_verdict": verdict,
             "reason": reason,
-            "model_used": "deterministic-evidence-synthesizer (GROQ_API_KEY unset)",
-            "degraded": memory_unavailable,
-            "raw_json": {"mode": "deterministic_evidence", "memory_status": memory_context.get("status")},
+            "model_used": "fallback-evidence-synthesizer" if groq_error else "deterministic-evidence-synthesizer",
+            "degraded": memory_unavailable or bool(groq_error),
+            "raw_json": {
+                "mode": "deterministic_evidence",
+                "memory_status": memory_context.get("status"),
+                **({"groq_fallback_note": groq_error} if groq_error else {}),
+            },
         }

@@ -28,7 +28,7 @@ class Settings(BaseSettings):
 
     groq_api_key: str = ""
     groq_primary_model: str = "openai/gpt-oss-120b"
-    groq_fallback_model: str = "qwen/qwen3-32b"
+    groq_fallback_model: str = "openai/gpt-oss-20b"
     groq_timeout_secs: float = 15.0
 
     band_bin: str = "/Users/bhargav_29/.local/bin/band"

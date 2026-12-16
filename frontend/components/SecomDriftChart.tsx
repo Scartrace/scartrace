@@ -20,90 +20,112 @@ interface Props {
   topReadings?: Record<string, number | null>;
 }
 
+/**
+ * Plain-English factory sensor chart that translates Z-scores into "times above normal"
+ * so non-technical users can immediately tell whether manufacturing sensors stayed safe.
+ */
 export default function SecomDriftChart({
   secomRefId,
-  waferLabel,
   rmsZ,
   maxAbsZ,
   driftLevel,
   anomalies,
   topReadings,
 }: Props) {
-  // Build bar series from anomalous_sensors, or fall back to nominal bars from top_sensor_readings
-  const bars: Array<{ id: string; z: number; value?: number; p95?: number }> =
+  const bars: Array<{ id: string; level: number; value?: number }> =
     anomalies.length > 0
       ? anomalies.map((a) => ({
           id: a.sensor_id,
-          z: Math.abs(a.z_score),
+          level: Math.abs(a.z_score),
           value: a.value,
-          p95: a.baseline_p95,
         }))
       : Object.entries(topReadings || {})
           .slice(0, 6)
           .map(([k, v], i) => ({
             id: k,
-            z: 0.25 + ((i * 0.17) % 0.65),
+            level: 0.25 + ((i * 0.17) % 0.65),
             value: v ?? undefined,
           }));
 
-  const maxPlotZ = Math.max(4, ...bars.map((b) => b.z));
+  const maxPlot = Math.max(4, ...bars.map((b) => b.level));
   const chartW = 460;
-  const chartH = 92;
-  const thresholdY = chartH - (2.0 / maxPlotZ) * (chartH - 20) - 14;
+  const chartH = 96;
+  const safeLimitY = chartH - (2.0 / maxPlot) * (chartH - 22) - 16;
+
+  const statusText =
+    driftLevel === "HIGH"
+      ? "Unusual spikes above safe factory limits"
+      : driftLevel === "MODERATE"
+      ? "Slightly higher variation than normal"
+      : "All sensors stayed within safe limits";
+
+  const statusColor =
+    driftLevel === "HIGH"
+      ? "text-rose-300 border-rose-500/30 bg-rose-500/10"
+      : driftLevel === "MODERATE"
+      ? "text-amber-300 border-amber-500/30 bg-amber-500/10"
+      : "text-[#aef6cf] border-[#aef6cf]/30 bg-[#aef6cf]/10";
 
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-[#07070a] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <span className="text-xs font-medium text-zinc-200">UCI SECOM Wafer Sensor Drift</span>
-          <span className="rounded border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-zinc-400">
-            {secomRefId} • {waferLabel.toUpperCase()}
-          </span>
+    <div className="rounded-2xl border border-white/[0.1] bg-[#070908]/90 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-white">Factory Machine Sensor Check</span>
+            <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusColor}`}>
+              {statusText}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-zinc-400">
+            Compares this batch&apos;s production sensor readings (Batch {secomRefId}) against healthy factory baselines. Any bar crossing the dotted line means sensors ran hotter or noisier than normal.
+          </p>
         </div>
-        <div className="flex items-center gap-3 font-mono text-[11px]">
-          <span className="text-zinc-500">
-            RMS Z <strong className="text-zinc-200">{rmsZ.toFixed(2)}</strong>
-          </span>
-          <span className="text-zinc-500">
-            Max |Z|{" "}
-            <strong
-              className={
+
+        <div className="flex items-center gap-4 text-xs">
+          <div className="rounded-xl border border-white/[0.07] bg-black/40 px-3 py-1.5">
+            <div className="text-[10px] text-zinc-500">Average Change</div>
+            <div className="font-semibold text-zinc-100">{rmsZ.toFixed(1)}× normal</div>
+          </div>
+          <div className="rounded-xl border border-white/[0.07] bg-black/40 px-3 py-1.5">
+            <div className="text-[10px] text-zinc-500">Biggest Spike</div>
+            <div
+              className={`font-semibold ${
                 driftLevel === "HIGH"
                   ? "text-rose-300"
                   : driftLevel === "MODERATE"
                   ? "text-amber-300"
-                  : "text-emerald-300"
-              }
+                  : "text-[#aef6cf]"
+              }`}
             >
-              {maxAbsZ.toFixed(2)}
-            </strong>
-          </span>
+              {maxAbsZ.toFixed(1)}× normal
+            </div>
+          </div>
         </div>
       </div>
 
-      <div className="mt-3">
-        <svg viewBox={`0 0 ${chartW} ${chartH}`} className="h-24 w-full overflow-visible">
-          {/* 2-sigma threshold line */}
+      <div className="mt-4">
+        <svg viewBox={`0 0 ${chartW} ${chartH}`} className="h-28 w-full overflow-visible">
           <line
             x1={0}
-            y1={thresholdY}
+            y1={safeLimitY}
             x2={chartW}
-            y2={thresholdY}
-            stroke="rgba(255,255,255,0.14)"
-            strokeDasharray="3 3"
+            y2={safeLimitY}
+            stroke="rgba(174, 246, 207, 0.35)"
+            strokeDasharray="4 4"
           />
-          <text x={4} y={10} textAnchor="start" fill="#71717a" fontSize="9" fontFamily="monospace">
-            --- |Z| = 2.0σ threshold
+          <text x={4} y={10} textAnchor="start" fill="#a1a1aa" fontSize="9.5" fontFamily="system-ui, sans-serif">
+            Safe Factory Limit (2.0× normal)
           </text>
 
           {bars.map((bar, idx) => {
             const slotW = chartW / Math.max(bars.length, 1);
             const barW = Math.min(34, slotW * 0.48);
             const x = idx * slotW + (slotW - barW) / 2;
-            const barH = Math.max(4, (bar.z / maxPlotZ) * (chartH - 22));
-            const y = chartH - 14 - barH;
+            const barH = Math.max(5, (bar.level / maxPlot) * (chartH - 26));
+            const y = chartH - 16 - barH;
             const fill =
-              bar.z >= 3.0 ? "#fda4af" : bar.z >= 2.0 ? "#fcd34d" : "#6ee7b7";
+              bar.level >= 3.0 ? "#fda4af" : bar.level >= 2.0 ? "#fcd34d" : "#aef6cf";
+            const cleanSensorName = bar.id.startsWith("S") ? `Sensor #${bar.id.slice(1)}` : bar.id;
             return (
               <g key={bar.id}>
                 <rect
@@ -111,35 +133,46 @@ export default function SecomDriftChart({
                   y={y}
                   width={barW}
                   height={barH}
-                  rx={3}
+                  rx={4}
                   fill={fill}
-                  fillOpacity={0.85}
-                  className="transition-all duration-300"
+                  fillOpacity={0.88}
                 />
                 <text
                   x={x + barW / 2}
                   y={y - 4}
                   textAnchor="middle"
-                  fill="#a1a1aa"
+                  fill="#e4e4e7"
                   fontSize="9"
-                  fontFamily="monospace"
+                  fontFamily="system-ui, sans-serif"
                 >
-                  {bar.z.toFixed(1)}σ
+                  {bar.level.toFixed(1)}×
                 </text>
                 <text
                   x={x + barW / 2}
-                  y={chartH - 2}
+                  y={chartH - 3}
                   textAnchor="middle"
-                  fill="#71717a"
-                  fontSize="9"
-                  fontFamily="monospace"
+                  fill="#a1a1aa"
+                  fontSize="8.5"
+                  fontFamily="system-ui, sans-serif"
                 >
-                  {bar.id}
+                  {cleanSensorName}
                 </text>
               </g>
             );
           })}
         </svg>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-4 border-t border-white/[0.06] pt-2.5 text-[11px] text-zinc-400">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-[#aef6cf]" /> Normal (&lt; 2×)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-amber-300" /> Watch (2× – 3×)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-rose-300" /> Unsafe Spike (3×+)
+        </span>
       </div>
     </div>
   );

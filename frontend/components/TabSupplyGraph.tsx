@@ -70,7 +70,7 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
         supersedes_id: supersedesId.trim() || null,
         approved_by: approvedBy,
       });
-      setStatusMsg(`Rule ${policyId} added and saved to Hindsight memory.`);
+      setStatusMsg(`Rule ${policyId} added and saved to ScarTrace memory.`);
       setDrawerOpen(false);
       await loadRules();
     } catch (err) {
@@ -83,18 +83,22 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
   return (
     <div className="space-y-6">
       {/* 1. Simple Supplier Trace */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#0a0a0d] p-6">
+      <section className="scar-card scar-reactive p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-white">Who Really Makes the Parts?</h2>
-            <p className="mt-0.5 text-xs text-zinc-400">
-              Traces a distributor name to its parent company, factory line, and past failure records.
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+              Supply Chain Trace
+            </span>
+            <h2 className="mt-1 text-xl font-medium tracking-tight text-white">Who Really Makes the Parts?</h2>
+            <p className="mt-1 text-xs text-zinc-400">
+              Follows a broker or distributor name all the way back to its parent company, factory line, and defect history.
             </p>
           </div>
           <select
+            aria-label="Filter supplier history"
             value={supplier}
             onChange={(e) => setSupplier(e.target.value)}
-            className="rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2 text-xs text-zinc-100 focus:border-white/30 focus:outline-none"
+            className="rounded-xl border border-white/15 bg-black/60 px-3.5 py-2 text-xs text-zinc-100 focus:border-[#aef6cf] focus:outline-none"
           >
             {uniqueSuppliers.map((sup) => (
               <option key={sup} value={sup}>
@@ -108,22 +112,22 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
           <div className="mt-5 space-y-4">
             {/* Simple 3-step horizontal flow */}
             <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-5">
-              <div className="rounded-xl border border-white/[0.08] bg-[#050507] p-4">
+              <div className="rounded-xl border border-white/10 bg-black/50 p-4">
                 <div className="text-[11px] text-zinc-500">Vendor on Paperwork</div>
                 <div className="mt-1 text-sm font-semibold text-white">{supplier}</div>
               </div>
               <div className="hidden justify-center md:flex">
-                <ArrowRight className="h-4 w-4 text-zinc-600" />
+                <ArrowRight className="h-4 w-4 text-[#aef6cf]/70" />
               </div>
-              <div className="rounded-xl border border-white/[0.08] bg-[#050507] p-4">
-                <div className="text-[11px] text-zinc-500">Parent Holding Company</div>
+              <div className="rounded-xl border border-white/10 bg-black/50 p-4">
+                <div className="text-[11px] text-zinc-500">Parent Group</div>
                 <div className="mt-1 text-sm font-semibold text-white">{graph.supplier.parent_holding}</div>
               </div>
               <div className="hidden justify-center md:flex">
-                <ArrowRight className="h-4 w-4 text-zinc-600" />
+                <ArrowRight className="h-4 w-4 text-[#aef6cf]/70" />
               </div>
-              <div className="rounded-xl border border-white/[0.08] bg-[#050507] p-4">
-                <div className="text-[11px] text-zinc-500">Actual Factory & Line</div>
+              <div className="rounded-xl border border-[#aef6cf]/25 bg-black/50 p-4">
+                <div className="text-[11px] text-[#aef6cf]">Actual Factory &amp; Line</div>
                 <div className="mt-1 text-sm font-semibold text-white">
                   {graph.supplier.subcontractor_site} ({graph.supplier.line})
                 </div>
@@ -131,19 +135,19 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
             </div>
 
             {/* Past Failures for this factory */}
-            <div className="rounded-xl border border-white/[0.06] bg-[#050507] p-4">
-              <div className="text-xs font-medium text-zinc-300">
-                Past Failures Found ({graph.incidents.length})
+            <div className="rounded-xl border border-white/[0.08] bg-black/45 p-4">
+              <div className="text-xs font-medium text-zinc-200">
+                Past Defect Reports ({graph.incidents.length})
               </div>
               {graph.incidents.length === 0 ? (
-                <p className="mt-1.5 text-xs text-emerald-300">No past failures on record for this supplier.</p>
+                <p className="mt-1.5 text-xs text-[#aef6cf]">No past failures on record for this supplier.</p>
               ) : (
                 <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {graph.incidents.map((inc) => (
-                    <div key={inc.id} className="rounded-lg border border-rose-500/25 bg-rose-500/[0.05] p-3 text-xs">
+                    <div key={inc.id} className="rounded-xl border border-rose-500/25 bg-rose-500/[0.06] p-3.5 text-xs">
                       <div className="flex justify-between font-semibold text-rose-200">
-                        <span>{inc.id}</span>
-                        <span>₹{(inc.financial_exposure_inr / 100000).toFixed(1)}L impact</span>
+                        <span>Report {inc.id}</span>
+                        <span>₹{(inc.financial_exposure_inr / 100000).toFixed(1)}L cost</span>
                       </div>
                       <p className="mt-1 text-zinc-300">{inc.root_cause}</p>
                     </div>
@@ -156,28 +160,28 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
       </section>
 
       {/* 2. Safety Rules + Add New Rule */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#0a0a0d] p-6">
+      <section className="scar-card scar-reactive p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+            <h2 className="flex items-center gap-2 text-lg font-medium text-white">
               <ShieldAlert className="h-4 w-4 text-amber-300" />
-              Active Quality Rules
+              Active Quality Safety Rules
             </h2>
             <p className="mt-0.5 text-xs text-zinc-400">
-              Old or expired rules are crossed out so only current safety directives are enforced.
+              Retired rules stay crossed out so only the latest safety checks are enforced.
             </p>
           </div>
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-100 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition hover:bg-white"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#efefef] px-4 py-2 text-xs font-semibold text-[#101014] transition hover:bg-[#aef6cf]"
           >
             <Plus className="h-3.5 w-3.5" /> Add Safety Rule
           </button>
         </div>
 
         {statusMsg && (
-          <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-zinc-200">
+          <div className="mt-3 rounded-xl border border-[#aef6cf]/25 bg-[#aef6cf]/10 px-3 py-2 text-xs text-[#aef6cf]">
             {statusMsg}
           </div>
         )}
@@ -189,25 +193,25 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
               <div
                 key={pol.id}
                 className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3.5 text-xs ${
-                  inactive ? "border-white/[0.04] bg-[#050507] opacity-50" : "border-white/[0.08] bg-[#050507]"
+                  inactive ? "border-white/[0.04] bg-black/30 opacity-50" : "border-white/[0.1] bg-black/50"
                 }`}
               >
                 <div>
-                  <div className={`font-medium ${inactive ? "line-through text-zinc-500" : "text-zinc-100"}`}>
-                    {pol.id} — {pol.title}
+                  <div className={`font-medium ${inactive ? "line-through text-zinc-500" : "text-white"}`}>
+                    Rule {pol.id} — {pol.title}
                   </div>
                   <div className="mt-0.5 text-zinc-400">
-                    {pol.site} ({pol.line}) • Requires: {pol.required_test.replaceAll("_", " ")}
+                    {pol.site} ({pol.line}) · Required test: {pol.required_test.replaceAll("_", " ")}
                   </div>
                 </div>
                 <span
                   className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase ${
                     pol.status === "active"
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      ? "border-[#aef6cf]/30 bg-[#aef6cf]/10 text-[#aef6cf]"
                       : "border-white/10 bg-white/[0.03] text-zinc-500"
                   }`}
                 >
-                  {pol.status}
+                  {pol.status === "active" ? "Active" : "Replaced"}
                 </span>
               </div>
             );
@@ -215,12 +219,12 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
         </div>
       </section>
 
-      {/* 3. Hindsight Living Summaries */}
-      <section className="rounded-2xl border border-white/[0.08] bg-[#0a0a0d] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-white">
-            <BookOpen className="h-4 w-4 text-zinc-400" />
-            Hindsight Memory Summaries
+      {/* 3. Plain-English Memory Summaries */}
+      <section className="scar-card scar-reactive p-6 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-medium text-white">
+            <BookOpen className="h-4 w-4 text-[#aef6cf]" />
+            Saved Factory Knowledge Briefs
           </h2>
           <div className="flex flex-wrap gap-1.5">
             {pages.map((p) => (
@@ -228,19 +232,19 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
                 key={p.slug}
                 type="button"
                 onClick={() => setSelectedSlug(p.slug)}
-                className={`rounded-lg px-2.5 py-1 text-xs transition ${
+                className={`rounded-full px-3 py-1 text-xs transition ${
                   p.slug === selectedSlug
-                    ? "bg-white/[0.1] text-white"
-                    : "bg-white/[0.03] text-zinc-400 hover:text-zinc-200"
+                    ? "bg-[#efefef] font-semibold text-[#101014]"
+                    : "border border-white/10 bg-white/[0.03] text-zinc-400 hover:text-white"
                 }`}
               >
-                {p.slug}
+                {p.title}
               </button>
             ))}
           </div>
         </div>
         {activePage && (
-          <div className="mt-4 rounded-xl border border-white/[0.06] bg-[#050507] p-4 text-xs leading-relaxed text-zinc-300">
+          <div className="mt-4 rounded-xl border border-white/[0.08] bg-black/50 p-4 text-xs leading-relaxed text-zinc-300">
             <div className="mb-2 font-semibold text-white">{activePage.title}</div>
             <div className="space-y-1.5 whitespace-pre-wrap">
               {activePage.markdown.replaceAll("### ", "").replaceAll("**", "").replaceAll("`", "")}
@@ -252,13 +256,13 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
       {/* Slide-Over Modal to Add New Safety Rule */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm"
           onClick={() => setDrawerOpen(false)}
         >
           <form
             onSubmit={handleCreatePolicy}
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col justify-between border-l border-white/10 bg-[#09090d] p-6"
+            className="flex h-full w-full max-w-md flex-col justify-between border-l border-white/15 bg-[#0a0c0b] p-6"
           >
             <div>
               <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
@@ -273,74 +277,74 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3 text-xs">
                 <label className="space-y-1">
-                  <span className="text-zinc-500">Rule ID</span>
+                  <span className="text-zinc-400">Rule ID</span>
                   <input
                     value={policyId}
                     onChange={(e) => setPolicyId(e.target.value)}
-                    className="w-full rounded-lg border border-white/10 bg-[#040406] px-3 py-2 text-zinc-100"
+                    className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-zinc-100"
                     required
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-zinc-500">Part Type</span>
+                  <span className="text-zinc-400">Part Type</span>
                   <input
                     value={partFamily}
                     onChange={(e) => setPartFamily(e.target.value)}
-                    className="w-full rounded-lg border border-white/10 bg-[#040406] px-3 py-2 text-zinc-100"
+                    className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-zinc-100"
                     required
                   />
                 </label>
                 <label className="col-span-2 space-y-1">
-                  <span className="text-zinc-500">Rule Name</span>
+                  <span className="text-zinc-400">Rule Name</span>
                   <input
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    className="w-full rounded-lg border border-white/10 bg-[#040406] px-3 py-2 text-zinc-100"
+                    className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-zinc-100"
                     required
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-zinc-500">Factory Site</span>
+                  <span className="text-zinc-400">Factory Site</span>
                   <input
                     value={site}
                     onChange={(e) => setSite(e.target.value)}
-                    className="w-full rounded-lg border border-white/10 bg-[#040406] px-3 py-2 text-zinc-100"
+                    className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-zinc-100"
                     required
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-zinc-500">Line</span>
+                  <span className="text-zinc-400">Line</span>
                   <input
                     value={line}
                     onChange={(e) => setLine(e.target.value)}
-                    className="w-full rounded-lg border border-white/10 bg-[#040406] px-3 py-2 text-zinc-100"
+                    className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-zinc-100"
                     required
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-zinc-500">Required Test</span>
+                  <span className="text-zinc-400">Required Test</span>
                   <input
                     value={requiredTest}
                     onChange={(e) => setRequiredTest(e.target.value)}
-                    className="w-full rounded-lg border border-white/10 bg-[#040406] px-3 py-2 text-zinc-100"
+                    className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-zinc-100"
                     required
                   />
                 </label>
                 <label className="space-y-1">
-                  <span className="text-zinc-500">Replaces Rule ID</span>
+                  <span className="text-zinc-400">Replaces Rule ID</span>
                   <input
                     value={supersedesId}
                     onChange={(e) => setSupersedesId(e.target.value)}
                     placeholder="Optional"
-                    className="w-full rounded-lg border border-white/10 bg-[#040406] px-3 py-2 text-zinc-100"
+                    className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-zinc-100"
                   />
                 </label>
                 <label className="col-span-2 space-y-1">
-                  <span className="text-zinc-500">Approved By</span>
+                  <span className="text-zinc-400">Approved By</span>
                   <input
                     value={approvedBy}
                     onChange={(e) => setApprovedBy(e.target.value)}
-                    className="w-full rounded-lg border border-white/10 bg-[#040406] px-3 py-2 text-zinc-100"
+                    className="w-full rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-zinc-100"
                     required
                   />
                 </label>
@@ -350,11 +354,11 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                className="flex-1 rounded-xl border border-white/10 bg-white/[0.04] py-2 text-xs text-zinc-300"
+                className="flex-1 rounded-xl border border-white/15 bg-white/[0.04] py-2 text-xs text-zinc-300"
               >
                 Cancel
               </button>
-              <button type="submit" className="flex-1 rounded-xl bg-zinc-100 py-2 text-xs font-semibold text-zinc-950">
+              <button type="submit" className="flex-1 rounded-xl bg-[#aef6cf] py-2 text-xs font-semibold text-[#09251c]">
                 Save Rule
               </button>
             </div>
