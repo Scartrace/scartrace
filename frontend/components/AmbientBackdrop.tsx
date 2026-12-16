@@ -660,11 +660,11 @@ export function DottedWaveBanner({ label }: { label: string }) {
 }
 
 const AGENT_NAMES = [
-  { code: "IntakeAnalyst", role: "Document Reader", color: "#ffffff" },
-  { code: "TelemetryAuditor", role: "Sensor Checker", color: "#d9d9d9" },
-  { code: "MemoryInvestigator", role: "History Investigator", color: "#bdbdbd" },
-  { code: "PolicyGatekeeper", role: "Rule Keeper", color: "#eeeeee" },
-  { code: "QualityReviewer", role: "Final Reviewer", color: "#a8a8a8" },
+  { code: "IntakeAnalyst", role: "Intake", color: "#ffffff" },
+  { code: "TelemetryAuditor", role: "Sensors", color: "#d9d9d9" },
+  { code: "MemoryInvestigator", role: "History", color: "#bdbdbd" },
+  { code: "PolicyGatekeeper", role: "Rules", color: "#eeeeee" },
+  { code: "QualityReviewer", role: "Reviewer", color: "#a8a8a8" },
 ];
 
 /**
@@ -758,7 +758,7 @@ export function AgentMeshStage({
 
         const hubs = AGENT_NAMES.map((_, k) => {
           const a = (k * Math.PI * 2) / 5 - Math.PI / 2;
-          return [125 * Math.cos(a), 100 * Math.sin(a), 35 * Math.sin(a * 2)] as const;
+          return [145 * Math.cos(a), 104 * Math.sin(a), 35 * Math.sin(a * 2)] as const;
         });
 
         const pts = nodes.map((n) => project(n.x + hubs[n.k][0], n.y + hubs[n.k][1], n.z + hubs[n.k][2]));

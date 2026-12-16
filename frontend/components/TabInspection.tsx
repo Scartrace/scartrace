@@ -173,7 +173,8 @@ export default function TabInspection({
 
   const isRisky = comparison?.on_result.gate_verdict !== "RELEASE";
   const resolvedLine =
-    comparison?.on_result.hop_path[comparison.on_result.hop_path.length - 1]?.split(": ")[1] ||
+    comparison?.on_result.hop_path[2]?.split(": ")[1] ||
+    comparison?.on_result.hop_path[1]?.split(": ")[1] ||
     comparison?.shipment.supplier ||
     "Factory line";
 
@@ -704,9 +705,15 @@ export default function TabInspection({
                         : "border-white/10 bg-[#101216]/65"
                     }`}
                   >
-                    <b className="block text-white">{AGENT_FRIENDLY_ROLE[step.agent] || step.agent}</b>
-                    <small className="mt-0.5 block text-[10px] text-zinc-400">{step.agent}</small>
-                    <p className="mt-1.5 text-zinc-300">{step.summary}</p>
+                    <b className="block [overflow-wrap:anywhere] text-white">
+                      {AGENT_FRIENDLY_ROLE[step.agent] || step.agent}
+                    </b>
+                    <small className="mt-0.5 block [overflow-wrap:anywhere] text-[10px] text-zinc-400">
+                      {step.agent}
+                    </small>
+                    <p className="mt-1.5 [overflow-wrap:anywhere] text-zinc-300">
+                      {(step.summary || "").replaceAll("_", " ")}
+                    </p>
                     <span
                       className={`mt-2 inline-block text-[10px] font-medium ${
                         step.dispatched ? "text-[#aef6cf]" : "text-zinc-500"
