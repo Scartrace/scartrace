@@ -106,22 +106,30 @@ export default function SecomDriftChart({
       <div className="mt-4">
         <svg viewBox={`0 0 ${chartW} ${chartH}`} className="h-28 w-full overflow-visible">
           <line
-            x1={0}
+            x1={66}
             y1={safeLimitY}
             x2={chartW}
             y2={safeLimitY}
-            stroke="rgba(174, 246, 207, 0.35)"
+            stroke="rgba(174, 246, 207, 0.45)"
             strokeDasharray="4 4"
           />
-          <text x={4} y={10} textAnchor="start" fill="#a1a1aa" fontSize="9.5" fontFamily="system-ui, sans-serif">
-            Safe Factory Limit (2.0× normal)
+          <text
+            x={0}
+            y={safeLimitY + 3}
+            textAnchor="start"
+            fill="#aef6cf"
+            fontSize="8.5"
+            fontFamily="system-ui, sans-serif"
+          >
+            2.0× Safe limit
           </text>
 
           {bars.map((bar, idx) => {
-            const slotW = chartW / Math.max(bars.length, 1);
+            const plotLeft = 68;
+            const slotW = (chartW - plotLeft) / Math.max(bars.length, 1);
             const barW = Math.min(34, slotW * 0.48);
-            const x = idx * slotW + (slotW - barW) / 2;
-            const barH = Math.max(5, (bar.level / maxPlot) * (chartH - 26));
+            const x = plotLeft + idx * slotW + (slotW - barW) / 2;
+            const barH = Math.max(5, (bar.level / maxPlot) * (chartH - 28));
             const y = chartH - 16 - barH;
             const fill =
               bar.level >= 3.0 ? "#fda4af" : bar.level >= 2.0 ? "#fcd34d" : "#aef6cf";
