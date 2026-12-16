@@ -747,11 +747,12 @@ export function AgentMeshStage({
         setStageIdx(stage);
 
         const t = reduced ? 0 : elapsed * 0.00025;
+        const sway = reduced ? 0 : Math.sin(t * 2.2) * 0.28;
         const scale = Math.min(w / 560, h / 300);
 
         const project = (x: number, y: number, z: number): [number, number, number] => {
-          const xx = x * Math.cos(t) - z * Math.sin(t);
-          const zz = x * Math.sin(t) + z * Math.cos(t);
+          const xx = x * Math.cos(sway) - z * Math.sin(sway);
+          const zz = x * Math.sin(sway) + z * Math.cos(sway);
           const f = 450 / (450 + zz);
           return [w / 2 + xx * f * scale, h / 2 + (y * 0.88 + zz * 0.18) * f * scale, f];
         };

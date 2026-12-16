@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
+
+_WAL_LOCK = threading.Lock()
+_WAL_INITIALIZED: set[str] = set()
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SYNTH_DIR = ROOT_DIR / "data" / "synthetic"
@@ -51,11 +55,18 @@ def utc_now_iso() -> str:
 
 
 def get_connection(db_path: str | Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(str(db_path), timeout=10.0, check_same_thread=False)
+    resolved = str(Path(db_path).resolve())
+    conn = sqlite3.connect(resolved, timeout=30.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA busy_timeout=5000;")
+    conn.execute("PRAGMA busy_timeout=15000;")
+    conn.execute("PRAGMA temp_store=MEMORY;")
     conn.execute("PRAGMA foreign_keys=ON;")
+    if resolved not in _WAL_INITIALIZED:
+        with _WAL_LOCK:
+            if resolved not in _WAL_INITIALIZED:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute("PRAGMA synchronous=NORMAL;")
+                _WAL_INITIALIZED.add(resolved)
     return conn
 
 

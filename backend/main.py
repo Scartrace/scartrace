@@ -7,12 +7,16 @@ import hashlib
 import io
 import json
 import re
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+import anyio
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
@@ -38,10 +42,13 @@ from backend.rewards import (
 )
 from backend.secom_analyzer import (
     IGBT_STATS_OUT,
+    load_igbt_stats,
     load_secom_stats,
     score_secom_reference,
     score_uploaded_sensor_csv,
 )
+
+_COMPARE_EXECUTOR = ThreadPoolExecutor(max_workers=32, thread_name_prefix="compare")
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
@@ -239,16 +246,17 @@ def run_comparison(
     evaluator = DualModelEvaluator(settings)
     memory_engine = HindsightMemoryEngine(settings)
 
-    # 1. MEMORY OFF: strictly stateless, ZERO Hindsight calls, ZERO policy gate
-    off_result = evaluator.evaluate_memory_off(shipment)
-
-    # 2. MEMORY ON: Hindsight recall + reflect, 3-hop graph, deterministic policy gate, SECOM drift
-    memory_context = memory_engine.recall_and_reflect(
+    # Run stateless Memory OFF check and Hindsight Memory ON recall concurrently
+    off_fut = _COMPARE_EXECUTOR.submit(evaluator.evaluate_memory_off, shipment)
+    mem_fut = _COMPARE_EXECUTOR.submit(
+        memory_engine.recall_and_reflect,
         supplier_name=shipment["supplier"],
         part_family=shipment.get("part_family", ""),
         lot_id=shipment["lot_id"],
         depth=depth,
     )
+    off_result = off_fut.result()
+    memory_context = mem_fut.result()
     graph_context = build_3hop_graph(shipment["supplier"], db_path=settings.scartrace_db_path)
 
     with db_session(settings.scartrace_db_path) as conn:
@@ -302,7 +310,7 @@ def run_comparison(
     deep_findings: dict[str, Any] | None = None
     if depth == "deep":
         total_exposure = sum(int(i.get("financial_exposure_inr", 0)) for i in graph_context.get("incidents", []))
-        igbt_ref = json.loads(IGBT_STATS_OUT.read_text(encoding="utf-8")) if IGBT_STATS_OUT.exists() else {}
+        igbt_ref = load_igbt_stats(IGBT_STATS_OUT)
         deep_findings = {
             "recalled_memory_count": len(memory_context.get("memories", [])),
             "total_historical_exposure_inr": total_exposure,
@@ -490,11 +498,54 @@ def _extract_coc_from_upload(filename: str, raw_bytes: bytes) -> tuple[dict[str,
 
 def create_app(custom_settings: Settings | None = None) -> FastAPI:
     settings = custom_settings or get_settings()
+    app_lock = threading.Lock()
+    ttl_cache: dict[str, tuple[float, Any]] = {}
+    ttl_inflight: dict[str, threading.Event] = {}
+
+    def _cached_singleflight(key: str, ttl_secs: float, fn: Any) -> Any:
+        now = time.monotonic()
+        leader = False
+        evt: threading.Event | None = None
+        with app_lock:
+            cached = ttl_cache.get(key)
+            if cached and (now - cached[0]) < ttl_secs:
+                return cached[1]
+            existing = ttl_inflight.get(key)
+            if existing is not None:
+                evt = existing
+            else:
+                leader = True
+                evt = threading.Event()
+                ttl_inflight[key] = evt
+        if not leader and evt is not None:
+            evt.wait(timeout=15.0)
+            with app_lock:
+                cached = ttl_cache.get(key)
+                if cached:
+                    return cached[1]
+        try:
+            res = fn()
+            with app_lock:
+                ttl_cache[key] = (time.monotonic(), res)
+            return res
+        finally:
+            if leader:
+                with app_lock:
+                    done = ttl_inflight.pop(key, None)
+                    if done is not None:
+                        done.set()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        # Scale AnyIO worker threads cleanly for 50+ concurrent users
+        try:
+            anyio.to_thread.current_default_thread_limiter().total_tokens = 128
+        except Exception:
+            pass
         init_db(settings.scartrace_db_path, seed=True)
         load_secom_stats()
+        load_igbt_stats()
+        load_synthetic_corpus()
         yield
 
     app = FastAPI(
@@ -514,39 +565,42 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     def health() -> dict[str, Any]:
-        mem = HindsightMemoryEngine(settings).health_check()
-        band = BandMeshOrchestrator(settings).check_health()
-        secom = load_secom_stats()
-        with db_session(settings.scartrace_db_path) as conn:
-            pol_count = conn.execute("SELECT COUNT(*) FROM policies").fetchone()[0]
-            outbox_pending = conn.execute(
-                "SELECT COUNT(*) FROM hindsight_outbox WHERE status = 'pending'"
-            ).fetchone()[0]
-        return {
-            "status": "ok",
-            "hindsight": mem,
-            "groq": {
-                "configured": bool(settings.groq_api_key.strip()),
-                "primary_model": settings.groq_primary_model,
-                "fallback_model": settings.groq_fallback_model,
-            },
-            "band": band,
-            "secom": {
-                "total_rows": secom.get("total_rows"),
-                "top_sensors": len(secom.get("top_sensors", [])),
-                "sample_rows": len(secom.get("sample_rows", [])),
-            },
-            "sqlite": {
-                "policies": pol_count,
-                "outbox_pending": outbox_pending,
-            },
-        }
+        def _compute_health() -> dict[str, Any]:
+            mem = HindsightMemoryEngine(settings).health_check()
+            band = BandMeshOrchestrator(settings).check_health()
+            secom = load_secom_stats()
+            with db_session(settings.scartrace_db_path) as conn:
+                pol_count = conn.execute("SELECT COUNT(*) FROM policies").fetchone()[0]
+                outbox_pending = conn.execute(
+                    "SELECT COUNT(*) FROM hindsight_outbox WHERE status = 'pending'"
+                ).fetchone()[0]
+            return {
+                "status": "ok",
+                "hindsight": mem,
+                "groq": {
+                    "configured": bool(settings.groq_api_key.strip()),
+                    "primary_model": settings.groq_primary_model,
+                    "fallback_model": settings.groq_fallback_model,
+                },
+                "band": band,
+                "secom": {
+                    "total_rows": secom.get("total_rows"),
+                    "top_sensors": len(secom.get("top_sensors", [])),
+                    "sample_rows": len(secom.get("sample_rows", [])),
+                },
+                "sqlite": {
+                    "policies": pol_count,
+                    "outbox_pending": outbox_pending,
+                },
+            }
+
+        return _cached_singleflight("health", 15.0, _compute_health)
 
     @app.get("/shipments")
     def list_shipments() -> dict[str, Any]:
         corpus = load_synthetic_corpus()
         secom = load_secom_stats()
-        igbt = json.loads(IGBT_STATS_OUT.read_text(encoding="utf-8")) if IGBT_STATS_OUT.exists() else {}
+        igbt = load_igbt_stats()
         return {
             "shipments": corpus["shipments"],
             "secom_summary": {
@@ -575,6 +629,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.post("/ingest-doc")
     async def ingest_doc(
+        background_tasks: BackgroundTasks,
         file: UploadFile = File(...),
         trigger_band: bool = Form(True),
         inspection_depth: str = Form("normal"),
@@ -582,24 +637,33 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         raw = await file.read()
         if not raw:
             raise HTTPException(status_code=400, detail="Uploaded file is empty")
-        shipment, redactions, secom_override = _extract_coc_from_upload(file.filename or "document.pdf", raw)
-        result = run_comparison(
-            shipment=shipment,
-            settings=settings,
-            secom_override=secom_override,
-            extra_redactions=redactions,
-            trigger_band=trigger_band,
-            inspection_depth=inspection_depth,
+        filename = file.filename or "document.pdf"
+        shipment, redactions, secom_override = await anyio.to_thread.run_sync(
+            _extract_coc_from_upload, filename, raw
         )
-        # Retain sanitized document summary in Hindsight (Memory Defense already redacted)
+        result = await anyio.to_thread.run_sync(
+            lambda: run_comparison(
+                shipment=shipment,
+                settings=settings,
+                secom_override=secom_override,
+                extra_redactions=redactions,
+                trigger_band=trigger_band,
+                inspection_depth=inspection_depth,
+            )
+        )
         mem = HindsightMemoryEngine(settings)
-        retain_status = mem.retain_with_defense(
+        # Queue Hindsight retain in background if configured so concurrent user uploads respond immediately
+        background_tasks.add_task(
+            mem.retain_with_defense,
             content=shipment.get("sanitized_document_excerpt") or json.dumps(shipment),
             document_id=f"coc-{shipment['lot_id']}",
             context="Uploaded Certificate-of-Conformance ingestion",
             tags=["coc", shipment["lot_id"], shipment["part_family"]],
         )
-        result["ingest_retain"] = retain_status
+        result["ingest_retain"] = {
+            "status": "QUEUED" if mem.is_configured else "MEMORY_UNAVAILABLE",
+            "redactions": redactions,
+        }
         return result
 
     @app.get("/graph/{supplier}")
@@ -632,6 +696,9 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
         mem = HindsightMemoryEngine(settings)
         flush_res = flush_hindsight_outbox(settings.scartrace_db_path, mem)
+        with app_lock:
+            ttl_cache.pop("benchmark", None)
+            ttl_cache.pop("health", None)
         retain_status = "SYNCED" if flush_res["pending"] == 0 and mem.is_configured else "QUEUED_IN_OUTBOX"
         return {
             **res,
@@ -663,6 +730,9 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
                 expires_on=req.expires_on,
                 created_at=now,
             )
+        with app_lock:
+            ttl_cache.pop("benchmark", None)
+            ttl_cache.pop("health", None)
 
         mem = HindsightMemoryEngine(settings)
         retain_res = mem.retain_with_defense(
@@ -692,9 +762,12 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.get("/benchmark")
     def benchmark() -> dict[str, Any]:
-        from backend.flip_check import run_calibration_suite
+        def _compute_bench() -> dict[str, Any]:
+            from backend.flip_check import run_calibration_suite
 
-        return run_calibration_suite(settings=settings, use_live_external=False)
+            return run_calibration_suite(settings=settings, use_live_external=False)
+
+        return _cached_singleflight("benchmark", 30.0, _compute_bench)
 
     @app.post("/decisions/{decision_id}/human-review")
     def human_review(decision_id: str, req: HumanReviewRequest) -> dict[str, Any]:

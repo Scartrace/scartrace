@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bot,
@@ -26,7 +26,7 @@ interface Props {
   selectedReportId: string;
   onSelectReportId: (id: string) => void;
   inspectionDepth: InspectionDepth;
-  onChangeDepth: (depth: InspectionDepth) => void;
+  onChangeDepth: (depth: InspectionDepth) => Promise<void> | void;
   comparison: ComparisonResponse | null;
   loading: boolean;
   onRunCompare: (reportId: string, triggerBand?: boolean, depthOverride?: InspectionDepth) => Promise<void>;
@@ -66,6 +66,21 @@ function SimpleVerdictBadge({ verdict }: { verdict: string }) {
   );
 }
 
+const MOTION_OPTIONS = [
+  { value: "scan", label: "01 · Vertical reveal" },
+  { value: "trace", label: "02 · Memory trace" },
+  { value: "split", label: "03 · Cinematic split reveal" },
+  { value: "iris", label: "04 · Iris aperture" },
+  { value: "lift", label: "05 · Layered lift" },
+  { value: "shutter", label: "06 · Vertical shutter" },
+  { value: "flip", label: "07 · Glass flip" },
+  { value: "focus", label: "08 · Focus pull" },
+  { value: "diagonal", label: "09 · Diagonal wipe" },
+  { value: "cascade", label: "10 · Staggered cascade" },
+] as const;
+
+type MotionStyle = (typeof MOTION_OPTIONS)[number]["value"];
+
 const DEPTH_OPTIONS: Array<{ id: InspectionDepth; label: string; hint: string }> = [
   { id: "light", label: "Lightly", hint: "Fast check & rules" },
   { id: "normal", label: "Normally", hint: "Memory + sensors" },
@@ -96,37 +111,122 @@ export default function TabInspection({
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [bandRunning, setBandRunning] = useState(false);
 
+  // Progressive step visibility & wave handoff state matching `scartrace _ games.html`
+  const [visibleStage, setVisibleStage] = useState<1 | 2 | 3 | 4>(2);
+  const [motionMode, setMotionMode] = useState<MotionStyle>("split");
+  const [revealNonce, setRevealNonce] = useState(0);
+  const [handoff, setHandoff] = useState<{
+    active: boolean;
+    targetStage: 2 | 3 | 4;
+    label: string;
+  } | null>(null);
+  const transitionIdRef = useRef(0);
+  const handoffElRef = useRef<HTMLDivElement | null>(null);
+
   const activeShipment =
     comparison?.shipment || shipments.find((s) => s.report_id === selectedReportId) || shipments[0];
+
+  const scrollIntoCenterOrStart = (id: string, block: ScrollLogicalPosition) => {
+    window.requestAnimationFrame(() => {
+      const el = document.getElementById(id);
+      if (el) {
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block });
+      }
+    });
+  };
+
+  /** Play the dotted wave handoff during loading/transition before revealing `targetStage`. */
+  const transitionWithWave = async (
+    targetStage: 2 | 3 | 4,
+    label: string,
+    asyncWork?: () => Promise<void>
+  ) => {
+    const tid = ++transitionIdRef.current;
+    const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const minWaveMs = reduced ? 0 : 950;
+
+    setHandoff({ active: true, targetStage, label });
+    window.requestAnimationFrame(() => {
+      handoffElRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+    });
+
+    try {
+      await Promise.all([
+        asyncWork ? asyncWork() : Promise.resolve(),
+        new Promise<void>((resolve) => window.setTimeout(resolve, minWaveMs)),
+      ]);
+    } finally {
+      if (transitionIdRef.current === tid) {
+        setHandoff(null);
+        setVisibleStage((prev) => (targetStage === 2 ? 2 : (Math.max(prev, targetStage) as 1 | 2 | 3 | 4)));
+        setRevealNonce((n) => n + 1);
+        const targetId = targetStage === 2 ? "stage2" : targetStage === 3 ? "stage3" : "agentPanel";
+        scrollIntoCenterOrStart(targetId, "start");
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      transitionIdRef.current += 1;
+    };
+  }, []);
 
   const handleFile = async (file: File) => {
     setUploading(true);
     setError(null);
     setHumanSignoff(null);
     setChosenDecision(null);
-    try {
-      const res = await api.ingestDoc(file, false, inspectionDepth);
-      setUploadedFileName(file.name);
-      onComparisonUpdate(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read that file");
-    } finally {
-      setUploading(false);
-    }
+    await transitionWithWave(2, `Scanning ${file.name} • matching historical evidence`, async () => {
+      try {
+        const res = await api.ingestDoc(file, false, inspectionDepth);
+        setUploadedFileName(file.name);
+        onComparisonUpdate(res);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not read that file");
+      } finally {
+        setUploading(false);
+      }
+    });
+  };
+
+  const handleSampleRun = async (reportId: string, label: string) => {
+    setUploadedFileName(null);
+    onSelectReportId(reportId);
+    setHumanSignoff(null);
+    setChosenDecision(null);
+    await transitionWithWave(2, label, async () => {
+      await onRunCompare(reportId, false);
+    });
+  };
+
+  const handleDepthChange = async (depth: InspectionDepth) => {
+    const label =
+      depth === "deep"
+        ? "Running deep forensic audit • checking history & sensors"
+        : depth === "light"
+        ? "Running quick screen • verifying active safety rules"
+        : "Connecting shipment signals to supplier memory";
+    await transitionWithWave(2, label, async () => {
+      await onChangeDepth(depth);
+    });
   };
 
   const handleBandRun = async () => {
     if (!activeShipment) return;
     setBandRunning(true);
     setError(null);
-    try {
-      const res = await api.runBandMesh(activeShipment.report_id, inspectionDepth);
-      onComparisonUpdate(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Band team run failed");
-    } finally {
-      setBandRunning(false);
-    }
+    await transitionWithWave(4, "Coordinating 5-agent Band intelligence team", async () => {
+      try {
+        const res = await api.runBandMesh(activeShipment.report_id, inspectionDepth);
+        onComparisonUpdate(res);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Band team run failed");
+      } finally {
+        setBandRunning(false);
+      }
+    });
   };
 
   const handleHumanDecision = async (verdict: "RELEASE" | "HOLD" | "REVIEW") => {
@@ -169,7 +269,15 @@ export default function TabInspection({
     comparison?.band_trace && comparison.band_trace.band_status !== "PREVIEW_ONLY";
 
   // Workflow stage tracking matching `.flow`
-  const flowStep = loading || uploading ? 2 : hasBandVerdict || bandRunning ? 4 : chosenDecision ? 3 : comparison ? 2 : 1;
+  const flowStep = handoff?.active
+    ? handoff.targetStage
+    : bandRunning || (visibleStage >= 4 && hasBandVerdict)
+    ? 4
+    : visibleStage >= 3 || chosenDecision
+    ? 3
+    : comparison
+    ? 2
+    : 1;
 
   const isRisky = comparison?.on_result.gate_verdict !== "RELEASE";
   const resolvedLine =
@@ -218,35 +326,83 @@ export default function TabInspection({
         </div>
       </section>
 
-      {/* 2. GUIDED WORKFLOW HEADER + UNDERLINE FLOW BAR */}
+      {/* 2. GUIDED WORKFLOW HEADER + MOTION PICKER + UNDERLINE FLOW BAR */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] tracking-[0.13em] text-[#b9bac0]">
           <span>INSPECTION WORKSPACE</span>
           <span>01 — 04 / GUIDED WORKFLOW</span>
         </div>
 
+        <div className="flex flex-wrap items-center justify-end gap-2.5 rounded-xl border border-white/10 bg-[#0a0a0d]/90 px-3 py-2 text-xs">
+          <span className="text-[#c0c0c4]">Step transition</span>
+          <select
+            aria-label="Transition style"
+            value={motionMode}
+            onChange={(e) => setMotionMode(e.target.value as MotionStyle)}
+            className="rounded-[9px] border border-white/15 bg-[#080808] px-2.5 py-1.5 text-xs text-zinc-100"
+          >
+            {MOTION_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={Boolean(handoff?.active || uploading || loading || bandRunning)}
+            onClick={() => {
+              const target = visibleStage >= 4 && hasBandVerdict ? 4 : visibleStage >= 3 ? 3 : 2;
+              void transitionWithWave(
+                target as 2 | 3 | 4,
+                `Replaying ${MOTION_OPTIONS.find((m) => m.value === motionMode)?.label || "transition"}`
+              );
+            }}
+            className="rounded-[9px] border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs text-zinc-200 transition hover:border-white/40 disabled:opacity-40"
+          >
+            Replay transition
+          </button>
+        </div>
+
         <div aria-label="Inspection progress" className="grid grid-cols-4 gap-0">
-          {[
-            { n: 1, label: "01 · Input" },
-            { n: 2, label: "02 · History" },
-            { n: 3, label: "03 · Decision" },
-            { n: 4, label: "04 · Agents" },
-          ].map((s) => {
+          {(
+            [
+              { n: 1, label: "01 · Input", id: "stage1" },
+              { n: 2, label: "02 · History", id: "stage2" },
+              { n: 3, label: "03 · Decision", id: "stage3" },
+              { n: 4, label: "04 · Agents", id: "agentPanel" },
+            ] as const
+          ).map((s) => {
             const isCurrent = flowStep === s.n;
             const isComplete = flowStep > s.n;
             return (
-              <div
+              <button
                 key={s.n}
-                className={`border-b-2 px-1 pb-3.5 pt-2 text-[11px] transition-colors sm:text-xs ${
+                type="button"
+                onClick={() => {
+                  if (s.n === 1) {
+                    scrollIntoCenterOrStart("stage1", "start");
+                  } else if (s.n <= visibleStage && !handoff?.active) {
+                    if (s.n === 4 && !hasBandVerdict && !bandRunning) {
+                      void handleBandRun();
+                    } else {
+                      scrollIntoCenterOrStart(s.id, "start");
+                    }
+                  } else if (comparison && s.n === 3) {
+                    void transitionWithWave(3, "Preparing inspection decision · loading human sign-off");
+                  } else if (comparison && s.n === 4) {
+                    void handleBandRun();
+                  }
+                }}
+                className={`border-b-2 px-1 pb-3.5 pt-2 text-left text-[11px] transition-colors sm:text-xs ${
                   isCurrent
                     ? "border-[#aef6cf] font-bold text-[#aef6cf]"
                     : isComplete
                     ? "border-[#5fe6a0] text-zinc-200"
-                    : "border-white/20 text-[#a9a9ad]"
+                    : "border-white/20 text-[#a9a9ad] hover:text-white"
                 }`}
               >
                 {s.label}
-              </div>
+              </button>
             );
           })}
         </div>
@@ -283,26 +439,14 @@ export default function TabInspection({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => {
-                setUploadedFileName(null);
-                onSelectReportId("RPT-001");
-                setHumanSignoff(null);
-                setChosenDecision(null);
-                void onRunCompare("RPT-001", false);
-              }}
+              onClick={() => void handleSampleRun("RPT-001", "Tracing comparable shipments and memory evidence")}
               className="rounded-[9px] border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-200 transition hover:border-white/40 hover:bg-white/[0.08]"
             >
               Sample: Risky Lot
             </button>
             <button
               type="button"
-              onClick={() => {
-                setUploadedFileName(null);
-                onSelectReportId("RPT-025");
-                setHumanSignoff(null);
-                setChosenDecision(null);
-                void onRunCompare("RPT-025", false);
-              }}
+              onClick={() => void handleSampleRun("RPT-025", "Verifying clean shipment baseline and safety rules")}
               className="rounded-[9px] border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-200 transition hover:border-white/40 hover:bg-white/[0.08]"
             >
               Sample: Safe Lot
@@ -345,7 +489,7 @@ export default function TabInspection({
                   key={opt.id}
                   type="button"
                   disabled={loading || uploading}
-                  onClick={() => onChangeDepth(opt.id)}
+                  onClick={() => void handleDepthChange(opt.id)}
                   className={`rounded-lg px-3.5 py-1.5 text-left transition ${
                     active ? "bg-[#efefef] text-[#0b0d0c]" : "text-zinc-400 hover:text-white"
                   }`}
@@ -407,22 +551,29 @@ export default function TabInspection({
         </div>
       )}
 
-      {/* 4. DOTTED WAVE HANDOFF (#handoff) */}
-      {(loading || uploading) && (
-        <DottedWaveBanner
-          label={
-            uploading
-              ? "Scanning document · matching historical evidence"
-              : inspectionDepth === "deep"
-              ? "Running deep audit · connecting factory signals & memory"
-              : "Connecting shipment signals to supplier memory"
-          }
-        />
+      {/* 4. DOTTED WAVE HANDOFF (#handoff) BETWEEN STEPS */}
+      {((handoff?.active && handoff.targetStage === 2) || ((loading || uploading) && !handoff)) && (
+        <div ref={handoffElRef}>
+          <DottedWaveBanner
+            label={
+              handoff?.label ||
+              (uploading
+                ? "Scanning document · matching historical evidence"
+                : inspectionDepth === "deep"
+                ? "Running deep audit · connecting factory signals & memory"
+                : "Connecting shipment signals to supplier memory")
+            }
+          />
+        </div>
       )}
 
       {/* 5. STEP 2 (#stage2): Comparison + Signature `.historyline` 3-Node Timeline */}
-      {comparison && !loading && (
-        <section id="stage2" className="scroll-mt-24 space-y-5">
+      {comparison && !loading && (!handoff?.active || handoff.targetStage > 2) && visibleStage >= 2 && (
+        <section
+          key={`stage2-${revealNonce}`}
+          id="stage2"
+          className={`motion-${motionMode} scroll-mt-24 space-y-5`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#c2c5c9]">Step 2</div>
@@ -439,7 +590,7 @@ export default function TabInspection({
           </div>
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <div className="scar-card portfolio-reactive scar-split-left min-h-[220px] p-6 sm:p-7">
+            <div className="scar-card portfolio-reactive motion-target min-h-[220px] p-6 sm:p-7">
               <div className="text-xs text-[#c2c2c6]">Without Memory (Standard AI)</div>
               <div className="mt-3">
                 <SimpleVerdictBadge verdict={comparison.off_result.verdict} />
@@ -447,7 +598,7 @@ export default function TabInspection({
               <p className="mt-4 text-sm leading-relaxed text-zinc-300">{comparison.off_result.reason}</p>
             </div>
 
-            <div className="scar-card scar-card-mint portfolio-reactive scar-split-right min-h-[220px] p-6 sm:p-7">
+            <div className="scar-card scar-card-mint portfolio-reactive motion-target min-h-[220px] p-6 sm:p-7">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-[#c2c2c6]">With ScarTrace Memory</span>
                 {comparison.flipped && (
@@ -603,13 +754,36 @@ export default function TabInspection({
                 </b>
               </div>
             </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-xs">
+              <span className="text-zinc-400">Verified history, factory graph &amp; sensor signals ready.</span>
+              <button
+                type="button"
+                onClick={() => void transitionWithWave(3, "Preparing inspection decision · loading human sign-off")}
+                className="rounded-[9px] border border-white/20 bg-white/[0.06] px-4 py-2 font-medium text-white transition hover:border-[#aef6cf]/60 hover:bg-[#aef6cf]/10 hover:text-[#aef6cf]"
+              >
+                Continue to decision →
+              </button>
+            </div>
           </div>
         </section>
       )}
 
+      {/* WAVE HANDOFF FOR STEP 2 -> STEP 3 */}
+      {handoff?.active && handoff.targetStage === 3 && (
+        <div ref={handoffElRef}>
+          <DottedWaveBanner label={handoff.label} />
+        </div>
+      )}
+
       {/* 6. STEP 3 (#stage3): Final Human Sign-Off + Glowing Mint Team CTA */}
-      {comparison && !loading && (
-        <section id="stage3" className="scar-card portfolio-reactive scroll-mt-24 p-6 sm:p-8">
+      {comparison && !loading && visibleStage >= 3 && (!handoff?.active || handoff.targetStage > 3) && (
+        <section
+          key={`stage3-${revealNonce}`}
+          id="stage3"
+          className={`scar-card portfolio-reactive motion-${motionMode} scroll-mt-24 p-6 sm:p-8`}
+        >
+          <div className="motion-target">
           <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#c2c5c9]">Step 3</div>
           <h2 className="mt-2 text-2xl font-medium tracking-[-0.045em] text-white">
             Your Decision &amp; Next Steps
@@ -685,12 +859,25 @@ export default function TabInspection({
               {feedbackMsg && <p className="text-xs text-[#aef6cf]">{feedbackMsg}</p>}
             </div>
           </div>
+          </div>
         </section>
       )}
 
+      {/* WAVE HANDOFF FOR STEP 3 -> STEP 4 */}
+      {(handoff?.active && handoff.targetStage === 4) && (
+        <div ref={handoffElRef}>
+          <DottedWaveBanner label={handoff.label} />
+        </div>
+      )}
+
       {/* 7. STEP 4 (#agentPanel): 5-Agent Mesh Visualization + Verdict */}
-      {comparison && !loading && (bandRunning || hasBandVerdict) && (
-        <section id="agentPanel" className="scar-card portfolio-reactive scar-reveal scroll-mt-24 p-6 sm:p-8">
+      {comparison && !loading && !(handoff?.active && handoff.targetStage === 4) && (bandRunning || hasBandVerdict) && visibleStage >= 4 && (
+        <section
+          key={`stage4-${revealNonce}`}
+          id="agentPanel"
+          className={`scar-card portfolio-reactive motion-${motionMode} scroll-mt-24 p-6 sm:p-8`}
+        >
+          <div className="motion-target">
           <AgentMeshStage running={bandRunning} done={Boolean(hasBandVerdict && !bandRunning)} />
 
           {hasBandVerdict && comparison.band_trace && (
@@ -743,6 +930,7 @@ export default function TabInspection({
               </div>
             </>
           )}
+          </div>
         </section>
       )}
 

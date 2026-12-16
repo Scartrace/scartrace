@@ -151,7 +151,7 @@ export default function HomePage() {
               inspectionDepth={inspectionDepth}
               onChangeDepth={(d) => {
                 setInspectionDepth(d);
-                if (selectedReportId) void runCompare(selectedReportId, false, d);
+                if (selectedReportId) return runCompare(selectedReportId, false, d);
               }}
               comparison={comparison}
               loading={loading}

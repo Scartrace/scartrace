@@ -244,6 +244,103 @@ body {
   }
 }
 
+/* All 10 motion reveal styles from scartrace _ games.html */
+@keyframes miris {
+  from {
+    clip-path: circle(0% at 50% 50%);
+    opacity: 0.4;
+  }
+  to {
+    clip-path: circle(120% at 50% 50%);
+    opacity: 1;
+  }
+}
+@keyframes mlift {
+  from {
+    transform: translateY(42px) scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes mshutter {
+  from {
+    clip-path: inset(0 50% 0 50%);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes mflip {
+  from {
+    transform: perspective(900px) rotateY(-22deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes mfocus {
+  from {
+    filter: blur(12px);
+    transform: scale(1.03);
+    opacity: 0;
+  }
+  to {
+    filter: none;
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes mdiagonal {
+  from {
+    clip-path: polygon(0 0, 0 0, 0 100%, 0 100%);
+  }
+  to {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  }
+}
+
+.motion-scan .motion-target {
+  animation: softArrival 0.75s var(--ease-out) both;
+}
+.motion-trace .motion-target {
+  animation: mdiagonal 0.8s var(--ease-out) both;
+}
+.motion-split .motion-target:first-child {
+  animation: softLeft 0.8s var(--ease-out) both;
+}
+.motion-split .motion-target:last-child {
+  animation: softRight 0.8s 0.08s var(--ease-out) both;
+}
+.motion-iris .motion-target {
+  animation: miris 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.motion-lift .motion-target {
+  animation: mlift 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.motion-shutter .motion-target {
+  animation: mshutter 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.motion-flip .motion-target {
+  animation: mflip 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.motion-focus .motion-target {
+  animation: mfocus 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.motion-diagonal .motion-target {
+  animation: mdiagonal 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.motion-cascade .motion-target:first-child {
+  animation: mlift 0.7s var(--ease-out) both;
+}
+.motion-cascade .motion-target:last-child {
+  animation: mlift 0.7s 0.14s var(--ease-out) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto !important;

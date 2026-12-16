@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +60,7 @@ def sanitize_for_memory(text: str) -> tuple[str, list[dict[str, str]]]:
     return sanitized, redactions
 
 
+@lru_cache(maxsize=1)
 def load_synthetic_corpus() -> dict[str, list[dict[str, Any]]]:
     return {
         "suppliers": json.loads((SYNTH_DIR / "suppliers.json").read_text(encoding="utf-8")),
@@ -222,23 +226,38 @@ def build_3hop_graph(
     }
 
 
+_SHARED_HINDSIGHT_POOL = ThreadPoolExecutor(max_workers=64, thread_name_prefix="hindsight")
+_CACHE_LOCK = threading.Lock()
+_HINDSIGHT_CLIENTS: dict[tuple[str, str, float], Hindsight] = {}
+_RECALL_CACHE: dict[tuple[str, str, str, str, str], tuple[float, dict[str, Any]]] = {}
+_RECALL_INFLIGHT: dict[tuple[str, str, str, str, str], threading.Event] = {}
+_HEALTH_CACHE: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+
+
 class HindsightMemoryEngine:
     """Real Hindsight Cloud SDK wrapper with Memory Defense, Knowledge Pages, and explicit degraded reporting."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self._executor = ThreadPoolExecutor(max_workers=4)
+        self._executor = _SHARED_HINDSIGHT_POOL
 
     @property
     def is_configured(self) -> bool:
         return bool(self.settings.hindsight_api_key.strip())
 
     def _client(self) -> Hindsight:
-        return Hindsight(
-            base_url=self.settings.hindsight_base_url,
-            api_key=self.settings.hindsight_api_key,
-            timeout=self.settings.hindsight_timeout_secs,
-        )
+        timeout = min(float(self.settings.hindsight_timeout_secs), 8.0)
+        key = (self.settings.hindsight_base_url, self.settings.hindsight_api_key, timeout)
+        with _CACHE_LOCK:
+            client = _HINDSIGHT_CLIENTS.get(key)
+            if client is None:
+                client = Hindsight(
+                    base_url=self.settings.hindsight_base_url,
+                    api_key=self.settings.hindsight_api_key,
+                    timeout=timeout,
+                )
+                _HINDSIGHT_CLIENTS[key] = client
+            return client
 
     def _run_with_timeout(self, fn: Any, *args: Any, **kwargs: Any) -> Any:
         fut = self._executor.submit(fn, *args, **kwargs)
@@ -252,17 +271,26 @@ class HindsightMemoryEngine:
                 "bank_id": self.settings.hindsight_bank_id,
                 "detail": "HINDSIGHT_API_KEY not configured in .env",
             }
+        cache_key = (self.settings.hindsight_base_url, self.settings.hindsight_bank_id)
+        now = time.monotonic()
+        with _CACHE_LOCK:
+            cached = _HEALTH_CACHE.get(cache_key)
+            if cached and (now - cached[0]) < 15.0:
+                return dict(cached[1])
         try:
             client = self._client()
             cfg = self._run_with_timeout(client.get_bank_config, self.settings.hindsight_bank_id)
             inner_cfg = cfg.get("config", {}) if isinstance(cfg, dict) else {}
-            return {
+            res = {
                 "configured": True,
                 "status": "CONNECTED",
                 "bank_id": self.settings.hindsight_bank_id,
                 "base_url": self.settings.hindsight_base_url,
                 "memory_defense": inner_cfg.get("memory_defense"),
             }
+            with _CACHE_LOCK:
+                _HEALTH_CACHE[cache_key] = (time.monotonic(), res)
+            return dict(res)
         except Exception as exc:
             return {
                 "configured": True,
@@ -398,13 +426,42 @@ class HindsightMemoryEngine:
                 "error": "HINDSIGHT_API_KEY not configured — Memory ON degraded to safe REVIEW.",
             }
 
+        cache_key = (
+            self.settings.hindsight_base_url,
+            self.settings.hindsight_bank_id,
+            supplier_name.strip().lower(),
+            part_family.strip().lower(),
+            depth,
+        )
+        now = time.monotonic()
+        leader = False
+        wait_evt: threading.Event | None = None
+        with _CACHE_LOCK:
+            cached = _RECALL_CACHE.get(cache_key)
+            if cached and (now - cached[0]) < 45.0:
+                return dict(cached[1])
+            existing = _RECALL_INFLIGHT.get(cache_key)
+            if existing is not None:
+                wait_evt = existing
+            else:
+                leader = True
+                wait_evt = threading.Event()
+                _RECALL_INFLIGHT[cache_key] = wait_evt
+
+        if not leader and wait_evt is not None:
+            wait_evt.wait(timeout=self.settings.hindsight_timeout_secs + 1.0)
+            with _CACHE_LOCK:
+                cached = _RECALL_CACHE.get(cache_key)
+                if cached:
+                    return dict(cached[1])
+
         recall_budget = "low" if depth == "light" else ("high" if depth == "deep" else "mid")
         max_tokens = 768 if depth == "light" else (4096 if depth == "deep" else 2048)
         mem_limit = 3 if depth == "light" else (12 if depth == "deep" else 6)
 
         try:
             client = self._client()
-            recall_resp = self._run_with_timeout(
+            recall_fut = self._executor.submit(
                 client.recall,
                 bank_id=self.settings.hindsight_bank_id,
                 query=query,
@@ -413,6 +470,18 @@ class HindsightMemoryEngine:
                 include_chunks=(depth == "deep"),
                 max_tokens=max_tokens,
             )
+            reflect_fut = (
+                self._executor.submit(
+                    client.reflect,
+                    bank_id=self.settings.hindsight_bank_id,
+                    query=query,
+                    budget="mid",
+                )
+                if depth == "deep"
+                else None
+            )
+
+            recall_resp = recall_fut.result(timeout=self.settings.hindsight_timeout_secs)
             raw_results = getattr(recall_resp, "results", None) or []
             memories = [
                 {
@@ -426,25 +495,23 @@ class HindsightMemoryEngine:
             ]
 
             reflect_text = ""
-            if depth != "light":
+            if reflect_fut is not None:
                 try:
-                    reflect_resp = self._run_with_timeout(
-                        client.reflect,
-                        bank_id=self.settings.hindsight_bank_id,
-                        query=query,
-                        budget="mid" if depth == "deep" else "low",
-                    )
+                    reflect_resp = reflect_fut.result(timeout=self.settings.hindsight_timeout_secs)
                     reflect_text = getattr(reflect_resp, "text", None) or str(reflect_resp)
                 except Exception:
                     reflect_text = ""
 
-            return {
+            res = {
                 "status": "OK",
                 "memories": memories,
                 "reflection": reflect_text,
                 "depth": depth,
                 "error": None,
             }
+            with _CACHE_LOCK:
+                _RECALL_CACHE[cache_key] = (time.monotonic(), res)
+            return dict(res)
         except (FuturesTimeoutError, Exception) as exc:
             return {
                 "status": "MEMORY_UNAVAILABLE",
@@ -452,6 +519,12 @@ class HindsightMemoryEngine:
                 "reflection": None,
                 "error": f"Hindsight recall failed/timed out: {exc}",
             }
+        finally:
+            if leader:
+                with _CACHE_LOCK:
+                    evt = _RECALL_INFLIGHT.pop(cache_key, None)
+                    if evt is not None:
+                        evt.set()
 
     def sync_knowledge_pages(self) -> list[dict[str, Any]]:
         if not self.is_configured:

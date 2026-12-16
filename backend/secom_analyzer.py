@@ -6,11 +6,16 @@ import csv
 import io
 import json
 import math
+import threading
 import zipfile
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+_STATS_LOCK = threading.Lock()
+_SECOM_CACHE: dict[str, dict[str, Any]] = {}
+_IGBT_CACHE: dict[str, dict[str, Any]] = {}
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 SECOM_ZIP = ROOT_DIR / "data" / "raw" / "secom.zip"
@@ -255,9 +260,33 @@ def build_igbt_aging_stats(
 
 
 def load_secom_stats(path: Path = SECOM_STATS_OUT) -> dict[str, Any]:
+    key = str(path.resolve())
+    cached = _SECOM_CACHE.get(key)
+    if cached is not None:
+        return cached
+    with _STATS_LOCK:
+        cached = _SECOM_CACHE.get(key)
+        if cached is not None:
+            return cached
+        data = build_secom_stats(out_path=path) if not path.exists() else json.loads(path.read_text(encoding="utf-8"))
+        _SECOM_CACHE[key] = data
+        return data
+
+
+def load_igbt_stats(path: Path = IGBT_STATS_OUT) -> dict[str, Any]:
     if not path.exists():
-        return build_secom_stats(out_path=path)
-    return json.loads(path.read_text(encoding="utf-8"))
+        return {}
+    key = str(path.resolve())
+    cached = _IGBT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    with _STATS_LOCK:
+        cached = _IGBT_CACHE.get(key)
+        if cached is not None:
+            return cached
+        data = json.loads(path.read_text(encoding="utf-8"))
+        _IGBT_CACHE[key] = data
+        return data
 
 
 def score_secom_reference(secom_ref_id: str, secom_stats: dict[str, Any]) -> dict[str, Any]:

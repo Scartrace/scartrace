@@ -2,12 +2,38 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import threading
+import time
 from typing import Any
 
 from groq import Groq
 
 from backend.config import Settings
+
+_LLM_LOCK = threading.Lock()
+_CLIENT_POOL: dict[tuple[str, float], Groq] = {}
+_MODEL_COOLDOWN: dict[str, float] = {}  # model_name -> monotonic timestamp until which to skip
+_LLM_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+_LLM_INFLIGHT: dict[str, threading.Event] = {}
+_GROQ_SEM = threading.BoundedSemaphore(16)
+
+
+def _get_groq_client(api_key: str, timeout: float) -> Groq:
+    effective_timeout = min(max(timeout, 2.0), 6.0)
+    key = (api_key, effective_timeout)
+    with _LLM_LOCK:
+        client = _CLIENT_POOL.get(key)
+        if client is None:
+            client = Groq(api_key=api_key, timeout=effective_timeout)
+            _CLIENT_POOL[key] = client
+        return client
+
+
+def _cache_key(prefix: str, payload: dict[str, Any]) -> str:
+    raw = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    return f"{prefix}:{hashlib.sha256(raw).hexdigest()}"
 
 
 class DualModelEvaluator:
@@ -23,9 +49,10 @@ class DualModelEvaluator:
     def _call_groq(self, system_prompt: str, user_payload: dict[str, Any]) -> dict[str, Any]:
         if not self.is_configured:
             raise RuntimeError("GROQ_API_KEY not configured")
-        client = Groq(api_key=self.settings.groq_api_key, timeout=self.settings.groq_timeout_secs)
+        client = _get_groq_client(self.settings.groq_api_key, self.settings.groq_timeout_secs)
         last_err: Exception | None = None
         candidates: list[str] = []
+        now = time.monotonic()
         for m in (
             self.settings.groq_primary_model,
             self.settings.groq_fallback_model,
@@ -33,25 +60,40 @@ class DualModelEvaluator:
             "qwen/qwen3.8-27b",
         ):
             if m and m not in candidates:
-                candidates.append(m)
-        for model_name in candidates:
-            try:
-                resp = client.chat.completions.create(
-                    model=model_name,
-                    temperature=0,
-                    response_format={"type": "json_object"},
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": json.dumps(user_payload)},
-                    ],
-                )
-                content = resp.choices[0].message.content or "{}"
-                parsed = json.loads(content)
-                parsed["model_used"] = model_name
-                return parsed
-            except Exception as exc:
-                last_err = exc
-                continue
+                with _LLM_LOCK:
+                    until = _MODEL_COOLDOWN.get(m, 0.0)
+                if now >= until:
+                    candidates.append(m)
+        if not candidates:
+            raise RuntimeError("All Groq models temporarily in rate-limit cooldown")
+
+        if not _GROQ_SEM.acquire(timeout=1.5):
+            raise RuntimeError("Groq concurrency budget saturated")
+        try:
+            for model_name in candidates:
+                try:
+                    resp = client.chat.completions.create(
+                        model=model_name,
+                        temperature=0,
+                        response_format={"type": "json_object"},
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": json.dumps(user_payload)},
+                        ],
+                    )
+                    content = resp.choices[0].message.content or "{}"
+                    parsed = json.loads(content)
+                    parsed["model_used"] = model_name
+                    return parsed
+                except Exception as exc:
+                    last_err = exc
+                    msg = str(exc)
+                    if "429" in msg or "404" in msg or "rate_limit" in msg or "model_not_found" in msg:
+                        with _LLM_LOCK:
+                            _MODEL_COOLDOWN[model_name] = time.monotonic() + 90.0
+                    continue
+        finally:
+            _GROQ_SEM.release()
         raise RuntimeError(f"Groq primary & fallback failed: {last_err}")
 
     def evaluate_memory_off(self, shipment: dict[str, Any]) -> dict[str, Any]:
@@ -72,12 +114,33 @@ class DualModelEvaluator:
             "routine_tests": shipment.get("routine_tests", {}),
         }
         if self.is_configured:
+            ck = _cache_key(f"off:{hash(self.settings.groq_api_key)}", stateless_input)
+            now = time.monotonic()
+            leader = False
+            evt: threading.Event | None = None
+            with _LLM_LOCK:
+                cached = _LLM_CACHE.get(ck)
+                if cached and (now - cached[0]) < 60.0:
+                    return dict(cached[1])
+                existing = _LLM_INFLIGHT.get(ck)
+                if existing is not None:
+                    evt = existing
+                else:
+                    leader = True
+                    evt = threading.Event()
+                    _LLM_INFLIGHT[ck] = evt
+            if not leader and evt is not None:
+                evt.wait(timeout=8.0)
+                with _LLM_LOCK:
+                    cached = _LLM_CACHE.get(ck)
+                    if cached:
+                        return dict(cached[1])
             try:
                 out = self._call_groq(system_prompt, stateless_input)
                 verdict = str(out.get("verdict", "REVIEW")).upper()
                 if verdict not in ("RELEASE", "REVIEW", "HOLD"):
                     verdict = "REVIEW"
-                return {
+                res = {
                     "raw_verdict": verdict,
                     "verdict": verdict,
                     "reason": out.get("reason", "Routine inspection evaluated without historical memory."),
@@ -85,6 +148,9 @@ class DualModelEvaluator:
                     "degraded": False,
                     "raw_json": out,
                 }
+                with _LLM_LOCK:
+                    _LLM_CACHE[ck] = (time.monotonic(), res)
+                return dict(res)
             except Exception as exc:
                 routine_ok = all(str(v).upper() == "PASS" for v in shipment.get("routine_tests", {}).values())
                 reason = (
@@ -100,6 +166,12 @@ class DualModelEvaluator:
                     "degraded": True,
                     "raw_json": {"error": str(exc), "routine_ok": routine_ok},
                 }
+            finally:
+                if leader:
+                    with _LLM_LOCK:
+                        done = _LLM_INFLIGHT.pop(ck, None)
+                        if done is not None:
+                            done.set()
 
         # When GROQ_API_KEY is not yet supplied, routine-pass stateless baseline returns RELEASE for clean routine tests
         routine_ok = all(str(v).upper() == "PASS" for v in shipment.get("routine_tests", {}).values())
@@ -196,20 +268,50 @@ class DualModelEvaluator:
 
         groq_error: str | None = None
         if self.is_configured:
+            ck_on = _cache_key(f"on:{depth}:{hash(self.settings.groq_api_key)}", payload)
+            now = time.monotonic()
+            leader_on = False
+            evt_on: threading.Event | None = None
+            with _LLM_LOCK:
+                cached_on = _LLM_CACHE.get(ck_on)
+                if cached_on and (now - cached_on[0]) < 60.0:
+                    return dict(cached_on[1])
+                existing_on = _LLM_INFLIGHT.get(ck_on)
+                if existing_on is not None:
+                    evt_on = existing_on
+                else:
+                    leader_on = True
+                    evt_on = threading.Event()
+                    _LLM_INFLIGHT[ck_on] = evt_on
+            if not leader_on and evt_on is not None:
+                evt_on.wait(timeout=8.0)
+                with _LLM_LOCK:
+                    cached_on = _LLM_CACHE.get(ck_on)
+                    if cached_on:
+                        return dict(cached_on[1])
             try:
                 out = self._call_groq(system_prompt, payload)
                 verdict = str(out.get("verdict", "REVIEW")).upper()
                 if verdict not in ("RELEASE", "REVIEW", "HOLD"):
                     verdict = "REVIEW"
-                return {
+                res_on = {
                     "raw_verdict": verdict,
                     "reason": out.get("reason", "Evaluated with supplier history, safety rules, and factory sensor checks."),
                     "model_used": out.get("model_used"),
                     "degraded": memory_unavailable,
                     "raw_json": out,
                 }
+                with _LLM_LOCK:
+                    _LLM_CACHE[ck_on] = (time.monotonic(), res_on)
+                return dict(res_on)
             except Exception as exc:
                 groq_error = str(exc)
+            finally:
+                if leader_on:
+                    with _LLM_LOCK:
+                        done_on = _LLM_INFLIGHT.pop(ck_on, None)
+                        if done_on is not None:
+                            done_on.set()
 
         # Clean plain-English synthesis when Groq key is unset or temporarily rate-limited
         incidents = graph_context.get("incidents", [])
