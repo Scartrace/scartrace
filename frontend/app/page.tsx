@@ -85,8 +85,8 @@ export default function HomePage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#050507] text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#050507]/90 backdrop-blur-xl">
+    <div className="min-h-screen bg-black text-zinc-100">
+      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-black/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04]">
@@ -94,7 +94,7 @@ export default function HomePage() {
             </div>
             <div>
               <div className="text-sm font-semibold text-white">ScarTrace</div>
-              <div className="text-[11px] text-zinc-500">Supply-Chain Quality Assistant</div>
+              <div className="text-[11px] text-zinc-500">Autonomous Semiconductor Supply Chain Intelligence</div>
             </div>
           </div>
 
