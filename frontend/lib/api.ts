@@ -10,24 +10,53 @@ import type {
   Strategy,
 } from "./types";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+const CONFIGURED_BASE = process.env.NEXT_PUBLIC_API_BASE_URL || "";
 
-async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `Request failed (${res.status})`);
+function isLocalBrowserHost(): boolean {
+  if (typeof window === "undefined") return false;
+  const h = window.location.hostname;
+  return h === "localhost" || h === "127.0.0.1";
+}
+
+function preferredBase(): string {
+  if (CONFIGURED_BASE) return CONFIGURED_BASE;
+  // Use local Python FastAPI when browsing locally; use built-in Next.js `/api` on Vercel / mobile
+  return isLocalBrowserHost() ? "http://localhost:8000" : "/api";
+}
+
+async function fetchWithCloudFallback<T>(path: string, init?: RequestInit): Promise<T> {
+  const base = preferredBase();
+  try {
+    const res = await fetch(`${base}${path}`, {
+      ...init,
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text || `Request failed (${res.status})`);
+    }
+    return (await res.json()) as T;
+  } catch (err) {
+    // If local FastAPI isn't started yet on localhost, gracefully use built-in `/api`
+    if (base !== "/api" && err instanceof TypeError) {
+      const fallback = await fetch(`/api${path}`, {
+        ...init,
+        cache: "no-store",
+      });
+      if (!fallback.ok) {
+        const text = await fallback.text();
+        throw new Error(text || `Request failed (${fallback.status})`);
+      }
+      return (await fallback.json()) as T;
+    }
+    throw err;
   }
-  return res.json() as Promise<T>;
 }
 
 export const api = {
-  getHealth: () => requestJson<HealthStatus>("/health"),
+  getHealth: () => fetchWithCloudFallback<HealthStatus>("/health"),
   getShipments: () =>
-    requestJson<{
+    fetchWithCloudFallback<{
       shipments: Shipment[];
       secom_summary: {
         dataset: string;
@@ -44,7 +73,7 @@ export const api = {
       };
     }>("/shipments"),
   compareLot: (report_id: string, trigger_band = false, inspection_depth: InspectionDepth = "normal") =>
-    requestJson<ComparisonResponse>("/compare", {
+    fetchWithCloudFallback<ComparisonResponse>("/compare", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ report_id, trigger_band, inspection_depth }),
@@ -54,22 +83,30 @@ export const api = {
     trigger_band = false,
     inspection_depth: InspectionDepth = "normal"
   ): Promise<ComparisonResponse> => {
-    const form = new FormData();
-    form.append("file", file);
-    form.append("trigger_band", String(trigger_band));
-    form.append("inspection_depth", inspection_depth);
-    const res = await fetch(`${API_BASE}/ingest-doc`, {
-      method: "POST",
-      body: form,
-    });
-    if (!res.ok) {
-      throw new Error(await res.text());
+    const buildForm = () => {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("trigger_band", String(trigger_band));
+      form.append("inspection_depth", inspection_depth);
+      return form;
+    };
+    const base = preferredBase();
+    try {
+      const res = await fetch(`${base}/ingest-doc`, { method: "POST", body: buildForm() });
+      if (!res.ok) throw new Error(await res.text());
+      return (await res.json()) as ComparisonResponse;
+    } catch (err) {
+      if (base !== "/api" && err instanceof TypeError) {
+        const fb = await fetch("/api/ingest-doc", { method: "POST", body: buildForm() });
+        if (!fb.ok) throw new Error(await fb.text());
+        return (await fb.json()) as ComparisonResponse;
+      }
+      throw err;
     }
-    return res.json() as Promise<ComparisonResponse>;
   },
   getGraph: (supplier: string) =>
-    requestJson<GraphResponse>(`/graph/${encodeURIComponent(supplier)}`),
-  getPolicies: () => requestJson<{ policies: PolicyRecord[] }>("/policies"),
+    fetchWithCloudFallback<GraphResponse>(`/graph/${encodeURIComponent(supplier)}`),
+  getPolicies: () => fetchWithCloudFallback<{ policies: PolicyRecord[] }>("/policies"),
   createPolicy: (payload: {
     policy_id: string;
     title: string;
@@ -80,13 +117,13 @@ export const api = {
     supersedes_id?: string | null;
     approved_by: string;
   }) =>
-    requestJson<{ policy: PolicyRecord }>("/policies", {
+    fetchWithCloudFallback<{ policy: PolicyRecord }>("/policies", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
   getStrategies: () =>
-    requestJson<{
+    fetchWithCloudFallback<{
       strategies: Strategy[];
       recent_feedback: Array<{
         event_id: string;
@@ -109,7 +146,7 @@ export const api = {
     rationale: string;
     simulated: boolean;
   }) =>
-    requestJson<{
+    fetchWithCloudFallback<{
       q_before: number;
       q_after: number;
       retain_status: string;
@@ -119,19 +156,19 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
-  getBenchmark: () => requestJson<BenchmarkResponse>("/benchmark"),
-  getKnowledgePages: () => requestJson<{ pages: KnowledgePage[] }>("/knowledge-pages"),
-  submitHumanReview: (decision_id: string, verdict: "RELEASE" | "HOLD" | "REVIEW", reviewer: string) =>
-    requestJson<{ decision_id: string; human_verdict: string; reviewer: string }>(
-      `/decisions/${encodeURIComponent(decision_id)}/human-review`,
+  getKnowledgePages: () => fetchWithCloudFallback<{ pages: KnowledgePage[] }>("/knowledge-pages"),
+  getBenchmark: () => fetchWithCloudFallback<BenchmarkResponse>("/benchmark"),
+  submitHumanReview: (decision_id: string, verdict: "RELEASE" | "HOLD" | "REVIEW", reviewer = "Quality Lead") =>
+    fetchWithCloudFallback<{ decision_id: string; human_verdict: string; reviewer: string }>(
+      `/decisions/${decision_id}/human-review`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ verdict, reviewer }),
+        body: JSON.stringify({ verdict, reviewer, notes: "Submitted from ScarTrace UI" }),
       }
     ),
   runBandMesh: (report_id: string, inspection_depth: InspectionDepth = "normal") =>
-    requestJson<ComparisonResponse>("/band/run", {
+    fetchWithCloudFallback<ComparisonResponse>("/band/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ report_id, inspection_depth }),

@@ -304,7 +304,7 @@ export default function TabInspection({
   return (
     <div className="space-y-7">
       {/* 1. EXACT INTRO HERO SECTION matching `scartrace _ games.html` over live 3D #scene */}
-      <section className="scar-intro portfolio-reactive flex min-h-[340px] flex-col justify-between gap-6 p-8 sm:flex-row sm:items-end sm:p-11">
+      <section className="scar-intro portfolio-reactive flex min-h-[260px] flex-col justify-between gap-6 p-6 sm:min-h-[340px] sm:flex-row sm:items-end sm:p-11">
         <div className="relative z-10 max-w-[590px]">
           <div className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.13em] text-[#b9bac0]">
             <span className="h-[7px] w-[7px] rounded-full bg-white shadow-[0_0_12px_white]" />
@@ -491,12 +491,12 @@ export default function TabInspection({
         </label>
 
         {/* Inspection Depth Selector: Lightly / Normally / Deeply */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#060807]/80 px-4 py-3">
+        <div className="mt-4 flex flex-col gap-3 rounded-xl border border-white/10 bg-[#060807]/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 text-xs text-zinc-300">
-            <SearchCheck className="h-4 w-4 text-[#aef6cf]" />
+            <SearchCheck className="h-4 w-4 shrink-0 text-[#aef6cf]" />
             <span>How thoroughly should ScarTrace inspect?</span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-[#0d100f] p-1">
+          <div className="grid w-full grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-[#0d100f] p-1 sm:w-auto">
             {DEPTH_OPTIONS.map((opt) => {
               const active = inspectionDepth === opt.id;
               return (
@@ -505,12 +505,12 @@ export default function TabInspection({
                   type="button"
                   disabled={loading || uploading}
                   onClick={() => void handleDepthChange(opt.id)}
-                  className={`rounded-lg px-3.5 py-1.5 text-left transition ${
+                  className={`rounded-lg px-2.5 py-1.5 text-left transition sm:px-3.5 ${
                     active ? "bg-[#efefef] text-[#0b0d0c]" : "text-zinc-400 hover:text-white"
                   }`}
                 >
-                  <div className="text-xs font-semibold">{opt.label}</div>
-                  <div className={`text-[10px] ${active ? "text-zinc-700" : "text-zinc-500"}`}>{opt.hint}</div>
+                  <div className="text-[11px] font-semibold sm:text-xs">{opt.label}</div>
+                  <div className={`text-[9px] leading-tight sm:text-[10px] ${active ? "text-zinc-700" : "text-zinc-500"}`}>{opt.hint}</div>
                 </button>
               );
             })}
@@ -731,6 +731,150 @@ export default function TabInspection({
                   )}
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* DETAILED HOLD / REVIEW REASON & ACTION PLAN */}
+          <div
+            id="verdictDiagnostics"
+            className={`scar-card portfolio-reactive p-5 sm:p-6 ${
+              comparison.on_result.gate_verdict === "HOLD"
+                ? "border-rose-500/35"
+                : comparison.on_result.gate_verdict === "REVIEW"
+                ? "border-amber-500/35"
+                : "border-[#aef6cf]/30"
+            }`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-zinc-400">
+                  Full Verdict Breakdown &amp; Required Actions
+                </div>
+                <h3 className="mt-1 text-base font-semibold text-white">
+                  {comparison.on_result.gate_verdict === "HOLD"
+                    ? "Why This Shipment Is Blocked From Inventory (Detailed Reasons)"
+                    : comparison.on_result.gate_verdict === "REVIEW"
+                    ? "Why This Shipment Needs Engineering Review (Detailed Reasons)"
+                    : "Why This Shipment Is Safe to Release"}
+                </h3>
+              </div>
+              <SimpleVerdictBadge verdict={comparison.on_result.gate_verdict} />
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+              {/* 1. Missing Safety Rule / Extended Test */}
+              {(activePol || comparison.on_result.missing_required_tests.length > 0) && (
+                <div className="rounded-xl border border-white/10 bg-black/45 p-4 text-xs">
+                  <div className="font-semibold text-amber-300">
+                    Safety Rule &amp; Test Requirements
+                  </div>
+                  {activePol && (
+                    <p className="mt-1.5 text-zinc-200">
+                      <strong>Rule {activePol.id}</strong> ({activePol.title}) applies to{" "}
+                      <strong>{activePol.site} ({activePol.line})</strong>, approved by {activePol.approved_by}.
+                    </p>
+                  )}
+                  <p className="mt-1.5 text-zinc-300">
+                    Required test:{" "}
+                    <strong className="text-white">
+                      {(comparison.on_result.missing_required_tests[0] || activePol?.required_test || "extended stress screen").replaceAll("_", " ")}
+                    </strong>{" "}
+                    — current shipment document shows{" "}
+                    <strong className={comparison.shipment.extended_screen_status === "PASS" ? "text-[#aef6cf]" : "text-rose-300"}>
+                      {comparison.shipment.extended_screen_status.replaceAll("_", " ")}
+                    </strong>.
+                  </p>
+                  {supPol && (
+                    <p className="mt-1.5 text-[11px] text-zinc-400">
+                      Note: Prior waiver/rule <span className="line-through">{supPol.id}</span> is expired/replaced and cannot waive this check.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* 2. Past Failure History (SCARs) with Dates, Failed Tests, and Cost */}
+              <div className="rounded-xl border border-white/10 bg-black/45 p-4 text-xs">
+                <div className="font-semibold text-rose-300">
+                  {scItems.length > 0
+                    ? `Past Factory Defect History (${scItems.length} SCAR Record${scItems.length > 1 ? "s" : ""})`
+                    : "Factory Defect & History Check"}
+                </div>
+                {scItems.length > 0 ? (
+                  <ul className="mt-2 space-y-2 text-zinc-300">
+                    {scItems.map((sc) => (
+                      <li key={sc.id} className="rounded-lg border border-rose-500/20 bg-rose-500/[0.05] px-3 py-2">
+                        <div className="font-semibold text-rose-200">{sc.title}</div>
+                        <div className="mt-0.5 text-zinc-300">{sc.detail}</div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1.5 text-[#aef6cf]">
+                    No prior defect reports found along {resolvedLine}.
+                  </p>
+                )}
+              </div>
+
+              {/* 3. Factory Sensor Readings Detail */}
+              <div className="rounded-xl border border-white/10 bg-black/45 p-4 text-xs">
+                <div className="font-semibold text-zinc-100">Factory Sensor Telemetry Details</div>
+                <p className="mt-1.5 text-zinc-300">
+                  Sensor profile <strong>{comparison.secom_context.secom_ref_id}</strong> recorded an average variation of{" "}
+                  <strong>{comparison.secom_context.rms_zscore.toFixed(1)}× normal</strong> and a peak spike of{" "}
+                  <strong className={comparison.secom_context.max_abs_zscore >= 2 ? "text-rose-300" : "text-[#aef6cf]"}>
+                    {comparison.secom_context.max_abs_zscore.toFixed(1)}× normal
+                  </strong>{" "}
+                  (safe limit: 2.0×).
+                </p>
+                {comparison.secom_context.anomalous_sensors.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {comparison.secom_context.anomalous_sensors.slice(0, 4).map((s) => (
+                      <span
+                        key={s.sensor_id}
+                        className="rounded-md border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-[11px] text-rose-200"
+                      >
+                        Sensor #{s.sensor_id.replace(/^S/i, "")}: {Math.abs(s.z_score).toFixed(1)}× normal
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 4. Actionable Resolution Steps */}
+              <div className="rounded-xl border border-white/10 bg-black/45 p-4 text-xs">
+                <div className="font-semibold text-[#aef6cf]">What Your Team Should Do Next</div>
+                <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-zinc-200">
+                  {comparison.on_result.gate_verdict === "RELEASE" ? (
+                    <>
+                      <li>Shipment passed paperwork, safety rules, supplier history, and factory sensor checks.</li>
+                      <li>Proceed to Step 3 to record final approval if required by receiving SOP.</li>
+                    </>
+                  ) : (
+                    <>
+                      <li>
+                        <strong>Hold Lot {comparison.shipment.lot_id}</strong> ({comparison.shipment.qty.toLocaleString()}× {comparison.shipment.part}) in receiving quarantine—do not move to production.
+                      </li>
+                      {comparison.on_result.missing_required_tests.length > 0 && (
+                        <li>
+                          Request or run a verified{" "}
+                          <strong>{comparison.on_result.missing_required_tests[0].replaceAll("_", " ")}</strong> report from{" "}
+                          {resolvedLine}.
+                        </li>
+                      )}
+                      {scItems.length > 0 && (
+                        <li>
+                          Cross-check date codes against prior failure report(s) ({scItems.map((s) => s.id).join(", ")}).
+                        </li>
+                      )}
+                      {comparison.secom_context.drift_level !== "NOMINAL" && (
+                        <li>
+                          Audit the elevated production sensor spikes above 2.0× and complete engineering sign-off in Step 3.
+                        </li>
+                      )}
+                    </>
+                  )}
+                </ol>
+              </div>
             </div>
           </div>
 

@@ -1,0 +1,369 @@
+[
+  {
+    "supplier_id": "SUP-001",
+    "name": "DeltaPack Technologies",
+    "parent_holding": "Vanguard Micro Holdings",
+    "aliases": [
+      "Kestrel",
+      "Kestrel Components",
+      "Kestrel Distribution",
+      "ALIAS-001"
+    ],
+    "subcontractor_site": "DeltaPack Penang",
+    "line": "L3",
+    "risk_tier": "HIGH",
+    "valid_from": "2024-06-01",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-002",
+    "name": "NovaChip Devices",
+    "parent_holding": "Aurelia Semiconductor Group",
+    "aliases": [
+      "Meridian Semi",
+      "NovaChip Fab-2",
+      "ALIAS-002"
+    ],
+    "subcontractor_site": "NovaChip Suzhou",
+    "line": "L2",
+    "risk_tier": "HIGH",
+    "valid_from": "2024-03-15",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-003",
+    "name": "Apex Circuits",
+    "parent_holding": "Orion Capital Partners",
+    "aliases": [
+      "Apex Micro",
+      "Helios Assembly",
+      "ALIAS-003"
+    ],
+    "subcontractor_site": "Apex Pune",
+    "line": "L1",
+    "risk_tier": "HIGH",
+    "valid_from": "2024-08-10",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-004",
+    "name": "VoltCore Passives",
+    "parent_holding": "Indus Industrial Holdings",
+    "aliases": [
+      "VoltCore Trading",
+      "VCP Electronics",
+      "ALIAS-004"
+    ],
+    "subcontractor_site": "VoltCore Shenzhen",
+    "line": "L4",
+    "risk_tier": "MEDIUM",
+    "valid_from": "2024-11-01",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-005",
+    "name": "NexaSemi Power",
+    "parent_holding": "Solstice Silicon Corp",
+    "aliases": [
+      "Nexa Distribution",
+      "Nexa Fab",
+      "ALIAS-005"
+    ],
+    "subcontractor_site": "NexaSemi Johor",
+    "line": "L5",
+    "risk_tier": "HIGH",
+    "valid_from": "2024-05-20",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-006",
+    "name": "MicroAxis Logic",
+    "parent_holding": "Stratos Equity Asia",
+    "aliases": [
+      "Axis Brokers",
+      "MicroAxis Direct",
+      "ALIAS-006"
+    ],
+    "subcontractor_site": "MicroAxis Taipei",
+    "line": "L2",
+    "risk_tier": "HIGH",
+    "valid_from": "2025-01-12",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-007",
+    "name": "Orion Interconnect",
+    "parent_holding": "Trident Manufacturing Trust",
+    "aliases": [
+      "Orion Connectors",
+      "OIC Logistics",
+      "ALIAS-007"
+    ],
+    "subcontractor_site": "Orion Chennai",
+    "line": "L6",
+    "risk_tier": "MEDIUM",
+    "valid_from": "2024-09-01",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-008",
+    "name": "PulseDie Packaging",
+    "parent_holding": "Vanguard Micro Holdings",
+    "aliases": [
+      "PulseTrade",
+      "PD Assembly",
+      "ALIAS-008"
+    ],
+    "subcontractor_site": "PulseDie Batam",
+    "line": "L1",
+    "risk_tier": "HIGH",
+    "valid_from": "2025-02-01",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-009",
+    "name": "SableSilicon Foundry",
+    "parent_holding": "Aurelia Semiconductor Group",
+    "aliases": [
+      "Sable Wafer",
+      "SSF Supply",
+      "ALIAS-009"
+    ],
+    "subcontractor_site": "SableSilicon Dresden",
+    "line": "L4",
+    "risk_tier": "MEDIUM",
+    "valid_from": "2024-07-19",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-010",
+    "name": "Kinetix Power Modules",
+    "parent_holding": "Solstice Silicon Corp",
+    "aliases": [
+      "Kinetix Distributors",
+      "KPM Fab",
+      "ALIAS-010"
+    ],
+    "subcontractor_site": "Kinetix Manila",
+    "line": "L3",
+    "risk_tier": "HIGH",
+    "valid_from": "2025-03-04",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-011",
+    "name": "TerraCap Ceramics",
+    "parent_holding": "Indus Industrial Holdings",
+    "aliases": [
+      "Terra Components",
+      "TCap Supply",
+      "ALIAS-011"
+    ],
+    "subcontractor_site": "TerraCap Osaka",
+    "line": "L2",
+    "risk_tier": "MEDIUM",
+    "valid_from": "2024-12-01",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-012",
+    "name": "Zenith Bond Wire",
+    "parent_holding": "Orion Capital Partners",
+    "aliases": [
+      "Zenith Materials",
+      "ZBW Trading",
+      "ALIAS-012"
+    ],
+    "subcontractor_site": "Zenith Kulim",
+    "line": "L7",
+    "risk_tier": "HIGH",
+    "valid_from": "2025-01-25",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-013",
+    "name": "Caldera Opto",
+    "parent_holding": "Stratos Equity Asia",
+    "aliases": [
+      "Caldera Channel",
+      "COpto",
+      "ALIAS-013"
+    ],
+    "subcontractor_site": "Caldera Hsinchu",
+    "line": "L1",
+    "risk_tier": "MEDIUM",
+    "valid_from": "2024-10-14",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-014",
+    "name": "Vektor MOSFET Works",
+    "parent_holding": "Vanguard Micro Holdings",
+    "aliases": [
+      "Vektor Semi",
+      "VMW Supply",
+      "ALIAS-014"
+    ],
+    "subcontractor_site": "Vektor Penang",
+    "line": "L2",
+    "risk_tier": "HIGH",
+    "valid_from": "2025-04-01",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-015",
+    "name": "AstraGate Electronics",
+    "parent_holding": "Solstice Silicon Corp",
+    "aliases": [
+      "AstraGate Traders",
+      "AGE Components",
+      "ALIAS-015"
+    ],
+    "subcontractor_site": "AstraGate Bengaluru",
+    "line": "L3",
+    "risk_tier": "MEDIUM",
+    "valid_from": "2024-08-22",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-016",
+    "name": "Boreal Thermal Subsystems",
+    "parent_holding": "Trident Manufacturing Trust",
+    "aliases": [
+      "Boreal Parts",
+      "BTS Supply",
+      "ALIAS-016"
+    ],
+    "subcontractor_site": "Boreal Brno",
+    "line": "L4",
+    "risk_tier": "MEDIUM",
+    "valid_from": "2025-01-05",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-017",
+    "name": "CinderDie Assembly",
+    "parent_holding": "Orion Capital Partners",
+    "aliases": [
+      "Cinder Sourcing",
+      "CDA Line2",
+      "ALIAS-017"
+    ],
+    "subcontractor_site": "CinderDie Penang",
+    "line": "L2",
+    "risk_tier": "HIGH",
+    "valid_from": "2025-05-10",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-018",
+    "name": "Halcyon PCB Fab",
+    "parent_holding": "Indus Industrial Holdings",
+    "aliases": [
+      "Halcyon Boards",
+      "HPF Direct",
+      "ALIAS-018"
+    ],
+    "subcontractor_site": "Halcyon Pune",
+    "line": "L5",
+    "risk_tier": "MEDIUM",
+    "valid_from": "2024-11-18",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-019",
+    "name": "LumenSi Rectifiers",
+    "parent_holding": "Aurelia Semiconductor Group",
+    "aliases": [
+      "LumenSi Trading",
+      "LSR Semi",
+      "ALIAS-019"
+    ],
+    "subcontractor_site": "LumenSi Suzhou",
+    "line": "L6",
+    "risk_tier": "HIGH",
+    "valid_from": "2025-03-22",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-020",
+    "name": "Monarch Analog Corp",
+    "parent_holding": "Stratos Equity Asia",
+    "aliases": [
+      "Monarch Channel",
+      "MAC Semi",
+      "ALIAS-020"
+    ],
+    "subcontractor_site": "Monarch Bangkok",
+    "line": "L1",
+    "risk_tier": "MEDIUM",
+    "valid_from": "2025-02-14",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-021",
+    "name": "SiliconMint Precision",
+    "parent_holding": "SiliconMint Parent Inc",
+    "aliases": [
+      "SM Precision",
+      "SiliconMint Direct"
+    ],
+    "subcontractor_site": "SiliconMint Austin",
+    "line": "L1",
+    "risk_tier": "LOW",
+    "valid_from": "2022-01-10",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-022",
+    "name": "NordicWafer AB",
+    "parent_holding": "NordicWafer Group",
+    "aliases": [
+      "NordicWafer Direct"
+    ],
+    "subcontractor_site": "NordicWafer Kista",
+    "line": "L1",
+    "risk_tier": "LOW",
+    "valid_from": "2021-09-01",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-023",
+    "name": "KyotoDielectrics Ltd",
+    "parent_holding": "Kyoto Materials Holding",
+    "aliases": [
+      "KyotoDielectrics Direct"
+    ],
+    "subcontractor_site": "KyotoDielectrics Shiga",
+    "line": "L2",
+    "risk_tier": "LOW",
+    "valid_from": "2022-04-15",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-024",
+    "name": "AlpinePrecision Connectors",
+    "parent_holding": "Alpine Group AG",
+    "aliases": [
+      "AlpinePrecision Direct"
+    ],
+    "subcontractor_site": "AlpinePrecision Zurich",
+    "line": "L1",
+    "risk_tier": "LOW",
+    "valid_from": "2021-11-20",
+    "source_type": "synthetic"
+  },
+  {
+    "supplier_id": "SUP-025",
+    "name": "DeccanClean Foundry",
+    "parent_holding": "Deccan Semi Ventures",
+    "aliases": [
+      "DeccanClean Direct"
+    ],
+    "subcontractor_site": "DeccanClean Hyderabad",
+    "line": "L1",
+    "risk_tier": "LOW",
+    "valid_from": "2023-02-01",
+    "source_type": "synthetic"
+  }
+]

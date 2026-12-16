@@ -85,32 +85,31 @@ export default function HomePage() {
       <AmbientBackdrop />
 
       <header className="sticky top-0 z-30 border-b border-[#aef6cf]/20 bg-black/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-3.5 px-6 py-3.5">
-          <div className="flex items-center gap-3">
-            {/* Exact custom ScarTrace logo extracted from HTML prototype */}
+        <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-6 sm:py-3.5">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <img
               src="/scar-logo.png"
               alt="ScarTrace logo"
               width={44}
               height={44}
               decoding="async"
-              className="scar-logo"
+              className="scar-logo !h-9 !w-9 sm:!h-11 sm:!w-11"
             />
-            <div>
-              <div className="text-[19px] font-bold tracking-[-0.045em] text-white">ScarTrace</div>
-              <div className="text-[11px] text-zinc-400">
+            <div className="min-w-0">
+              <div className="text-[16px] font-bold tracking-[-0.045em] text-white sm:text-[19px]">ScarTrace</div>
+              <div className="truncate text-[10px] text-zinc-400 sm:text-[11px]">
                 Autonomous Semiconductor Supply Chain Intelligence
               </div>
             </div>
           </div>
 
-          <nav className="flex flex-wrap items-center gap-1 rounded-full border border-white/10 bg-[#151515] p-1">
+          <nav className="order-3 grid w-full grid-cols-3 gap-1 rounded-full border border-white/10 bg-[#151515] p-1 sm:order-none sm:flex sm:w-auto sm:items-center">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-full px-4 py-2 text-xs transition ${
+                className={`truncate rounded-full px-2 py-1.5 text-center text-[11px] transition sm:px-4 sm:py-2 sm:text-xs ${
                   activeTab === tab.id
                     ? "bg-[#efefef] font-semibold text-[#101014]"
                     : "text-zinc-400 hover:text-white"
@@ -123,7 +122,7 @@ export default function HomePage() {
 
           <div
             title={`Memory: ${health?.hindsight.status || "..."} | Team Review: ${health?.band.status || "..."} | AI: ${health?.groq.configured ? "LIVE" : "READY"}`}
-            className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3 py-1.5 text-[11px] text-zinc-200"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-black/60 px-2.5 py-1 text-[10px] text-zinc-200 sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[11px]"
           >
             <span className={`h-2 w-2 rounded-full ${allReady ? "bg-[#aef6cf]" : "bg-amber-400"}`} />
             {allReady ? "All Systems Ready" : "Checking Systems"}
@@ -131,7 +130,7 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-[1160px] px-6 py-7">
+      <main className="relative z-10 mx-auto max-w-[1160px] px-4 py-5 sm:px-6 sm:py-7">
         {bootError && (
           <div className="mb-6 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
             Could not reach the ScarTrace local server: {bootError}. Start the backend on port 8000 and refresh.

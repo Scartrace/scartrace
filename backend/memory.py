@@ -228,7 +228,6 @@ def build_3hop_graph(
 
 _SHARED_HINDSIGHT_POOL = ThreadPoolExecutor(max_workers=64, thread_name_prefix="hindsight")
 _CACHE_LOCK = threading.Lock()
-_HINDSIGHT_CLIENTS: dict[tuple[str, str, float], Hindsight] = {}
 _RECALL_CACHE: dict[tuple[str, str, str, str, str], tuple[float, dict[str, Any]]] = {}
 _RECALL_INFLIGHT: dict[tuple[str, str, str, str, str], threading.Event] = {}
 _HEALTH_CACHE: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
@@ -247,17 +246,11 @@ class HindsightMemoryEngine:
 
     def _client(self) -> Hindsight:
         timeout = min(float(self.settings.hindsight_timeout_secs), 8.0)
-        key = (self.settings.hindsight_base_url, self.settings.hindsight_api_key, timeout)
-        with _CACHE_LOCK:
-            client = _HINDSIGHT_CLIENTS.get(key)
-            if client is None:
-                client = Hindsight(
-                    base_url=self.settings.hindsight_base_url,
-                    api_key=self.settings.hindsight_api_key,
-                    timeout=timeout,
-                )
-                _HINDSIGHT_CLIENTS[key] = client
-            return client
+        return Hindsight(
+            base_url=self.settings.hindsight_base_url,
+            api_key=self.settings.hindsight_api_key,
+            timeout=timeout,
+        )
 
     def _run_with_timeout(self, fn: Any, *args: Any, **kwargs: Any) -> Any:
         fut = self._executor.submit(fn, *args, **kwargs)
@@ -460,22 +453,23 @@ class HindsightMemoryEngine:
         mem_limit = 3 if depth == "light" else (12 if depth == "deep" else 6)
 
         try:
-            client = self._client()
             recall_fut = self._executor.submit(
-                client.recall,
-                bank_id=self.settings.hindsight_bank_id,
-                query=query,
-                budget=recall_budget,
-                include_entities=True,
-                include_chunks=(depth == "deep"),
-                max_tokens=max_tokens,
+                lambda: self._client().recall(
+                    bank_id=self.settings.hindsight_bank_id,
+                    query=query,
+                    budget=recall_budget,
+                    include_entities=True,
+                    include_chunks=(depth == "deep"),
+                    max_tokens=max_tokens,
+                )
             )
             reflect_fut = (
                 self._executor.submit(
-                    client.reflect,
-                    bank_id=self.settings.hindsight_bank_id,
-                    query=query,
-                    budget="mid",
+                    lambda: self._client().reflect(
+                        bank_id=self.settings.hindsight_bank_id,
+                        query=query,
+                        budget="mid",
+                    )
                 )
                 if depth == "deep"
                 else None

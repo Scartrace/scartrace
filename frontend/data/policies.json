@@ -1,0 +1,242 @@
+[
+  {
+    "id": "POL-001",
+    "title": "Legacy Visual & Electrical Baseline (Superseded)",
+    "effective_from": "2025-01-01",
+    "expires_on": "2026-06-01",
+    "scope": {
+      "site": "DeltaPack Penang",
+      "line": "L3",
+      "part_family": "MOSFET"
+    },
+    "required_test": "routine_visual_electrical",
+    "supersedes": null,
+    "approved_by": "Quality Ops (R. Iyer)",
+    "status": "superseded",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-002",
+    "title": "Mandatory 72h Thermal Stress Screen \u2014 DeltaPack L3 MOSFET",
+    "effective_from": "2026-06-01",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "DeltaPack Penang",
+      "line": "L3",
+      "part_family": "MOSFET"
+    },
+    "required_test": "72h_thermal_stress_screen",
+    "supersedes": "POL-001",
+    "approved_by": "VP Quality Engineering (M. Rao)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-003",
+    "title": "Temporary Thermal Waiver \u2014 NovaChip Suzhou L2 (Expired)",
+    "effective_from": "2026-01-01",
+    "expires_on": "2026-04-30",
+    "scope": {
+      "site": "NovaChip Suzhou",
+      "line": "L2",
+      "part_family": "MOSFET"
+    },
+    "required_test": "routine_visual_electrical",
+    "supersedes": null,
+    "approved_by": "Supply Lead (K. Nair)",
+    "status": "expired",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-004",
+    "title": "Mandatory 72h Thermal Stress Screen \u2014 NovaChip Suzhou L2",
+    "effective_from": "2026-05-01",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "NovaChip Suzhou",
+      "line": "L2",
+      "part_family": "MOSFET"
+    },
+    "required_test": "72h_thermal_stress_screen",
+    "supersedes": "POL-003",
+    "approved_by": "VP Quality Engineering (M. Rao)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-005",
+    "title": "Thermal Shock Cycling Gate \u2014 Apex Pune L1 PCBs",
+    "effective_from": "2026-04-01",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "Apex Pune",
+      "line": "L1",
+      "part_family": "PCB"
+    },
+    "required_test": "thermal_shock_cycling",
+    "supersedes": null,
+    "approved_by": "Reliability Board (S. Verma)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-006",
+    "title": "High-Voltage Leakage Gate \u2014 VoltCore Shenzhen L4",
+    "effective_from": "2026-03-15",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "VoltCore Shenzhen",
+      "line": "L4",
+      "part_family": "Capacitor"
+    },
+    "required_test": "high_voltage_leakage_test",
+    "supersedes": null,
+    "approved_by": "Reliability Board (S. Verma)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-007",
+    "title": "Avalanche Insulation Screen \u2014 NexaSemi Johor L5 IGBTs",
+    "effective_from": "2026-06-15",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "NexaSemi Johor",
+      "line": "L5",
+      "part_family": "IGBT"
+    },
+    "required_test": "avalanche_insulation_test",
+    "supersedes": null,
+    "approved_by": "VP Quality Engineering (M. Rao)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-008",
+    "title": "X-Ray Die Verification \u2014 MicroAxis Taipei L2 ICs",
+    "effective_from": "2026-06-01",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "MicroAxis Taipei",
+      "line": "L2",
+      "part_family": "IC"
+    },
+    "required_test": "xray_die_verification",
+    "supersedes": null,
+    "approved_by": "Anti-Counterfeit Taskforce",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-009",
+    "title": "48h Salt-Fog Corrosion Gate \u2014 Orion Chennai L6",
+    "effective_from": "2026-04-15",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "Orion Chennai",
+      "line": "L6",
+      "part_family": "Connector"
+    },
+    "required_test": "salt_fog_corrosion_48h",
+    "supersedes": null,
+    "approved_by": "Reliability Board (S. Verma)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-010",
+    "title": "72h Thermal Stress Screen \u2014 PulseDie Batam L1",
+    "effective_from": "2026-06-25",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "PulseDie Batam",
+      "line": "L1",
+      "part_family": "MOSFET"
+    },
+    "required_test": "72h_thermal_stress_screen",
+    "supersedes": null,
+    "approved_by": "VP Quality Engineering (M. Rao)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-011",
+    "title": "Avalanche Insulation Screen \u2014 Kinetix Manila L3 IGBTs",
+    "effective_from": "2026-07-25",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "Kinetix Manila",
+      "line": "L3",
+      "part_family": "IGBT"
+    },
+    "required_test": "avalanche_insulation_test",
+    "supersedes": null,
+    "approved_by": "VP Quality Engineering (M. Rao)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-012",
+    "title": "Destructive Bond Pull Gate \u2014 Zenith Kulim L7 MOSFETs",
+    "effective_from": "2026-08-05",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "Zenith Kulim",
+      "line": "L7",
+      "part_family": "MOSFET"
+    },
+    "required_test": "bond_pull_destructive",
+    "supersedes": null,
+    "approved_by": "Quality Ops (R. Iyer)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-013",
+    "title": "Legacy Visual Pass Waiver \u2014 Vektor Penang L2 (Superseded)",
+    "effective_from": "2025-07-01",
+    "expires_on": "2026-08-20",
+    "scope": {
+      "site": "Vektor Penang",
+      "line": "L2",
+      "part_family": "MOSFET"
+    },
+    "required_test": "routine_visual_electrical",
+    "supersedes": null,
+    "approved_by": "Supply Lead (K. Nair)",
+    "status": "superseded",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-014",
+    "title": "Mandatory 72h Thermal Stress Screen \u2014 Vektor Penang L2",
+    "effective_from": "2026-08-20",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "Vektor Penang",
+      "line": "L2",
+      "part_family": "MOSFET"
+    },
+    "required_test": "72h_thermal_stress_screen",
+    "supersedes": "POL-013",
+    "approved_by": "VP Quality Engineering (M. Rao)",
+    "status": "active",
+    "source_type": "synthetic"
+  },
+  {
+    "id": "POL-015",
+    "title": "Avalanche & X-Ray Screen \u2014 CinderDie Penang L2 IGBTs",
+    "effective_from": "2026-09-10",
+    "expires_on": "2027-12-31",
+    "scope": {
+      "site": "CinderDie Penang",
+      "line": "L2",
+      "part_family": "IGBT"
+    },
+    "required_test": "avalanche_insulation_test",
+    "supersedes": null,
+    "approved_by": "VP Quality Engineering (M. Rao)",
+    "status": "active",
+    "source_type": "synthetic"
+  }
+]
