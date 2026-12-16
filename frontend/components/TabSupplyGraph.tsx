@@ -83,7 +83,7 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
   return (
     <div className="space-y-6">
       {/* 1. Simple Supplier Trace */}
-      <section className="scar-card scar-reactive p-6 sm:p-8">
+      <section className="scar-card portfolio-reactive p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
@@ -160,7 +160,7 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
       </section>
 
       {/* 2. Safety Rules + Add New Rule */}
-      <section className="scar-card scar-reactive p-6 sm:p-8">
+      <section className="scar-card portfolio-reactive p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="flex items-center gap-2 text-lg font-medium text-white">
@@ -220,7 +220,7 @@ export default function TabSupplyAndRules({ initialSupplier, shipments }: Props)
       </section>
 
       {/* 3. Plain-English Memory Summaries */}
-      <section className="scar-card scar-reactive p-6 sm:p-8">
+      <section className="scar-card portfolio-reactive p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-lg font-medium text-white">
             <BookOpen className="h-4 w-4 text-[#aef6cf]" />

@@ -45,7 +45,7 @@ export default function TabLearningBenchmark({ activeDecisionId }: { activeDecis
       {/* 1. Simple Accuracy Summary */}
       {benchmark && (
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="scar-card scar-reactive p-5">
+          <div className="scar-card portfolio-reactive p-5">
             <div className="text-xs text-zinc-400">Overall Accuracy</div>
             <div className="mt-1.5 flex items-center gap-2 text-2xl font-semibold text-[#aef6cf]">
               <CheckCircle2 className="h-5 w-5" />
@@ -53,14 +53,14 @@ export default function TabLearningBenchmark({ activeDecisionId }: { activeDecis
             </div>
             <div className="mt-1 text-[11px] text-zinc-500">Matched verified engineering decisions</div>
           </div>
-          <div className="scar-card scar-reactive p-5">
+          <div className="scar-card portfolio-reactive p-5">
             <div className="text-xs text-zinc-400">Bad Lots Caught</div>
             <div className="mt-1.5 text-2xl font-semibold text-white">
               {benchmark.flip_count} Caught ({(benchmark.recall * 100).toFixed(0)}%)
             </div>
             <div className="mt-1 text-[11px] text-zinc-500">Flagged risky lots other checks missed</div>
           </div>
-          <div className="scar-card scar-reactive p-5">
+          <div className="scar-card portfolio-reactive p-5">
             <div className="text-xs text-zinc-400">Good Lots Approved</div>
             <div className="mt-1.5 text-2xl font-semibold text-[#aef6cf]">
               {benchmark.negative_controls_passed} / {benchmark.negative_controls_total} Clean
@@ -71,7 +71,7 @@ export default function TabLearningBenchmark({ activeDecisionId }: { activeDecis
       )}
 
       {/* 2. Follow-Up Strategy Ratings */}
-      <section className="scar-card scar-reactive p-6 sm:p-8">
+      <section className="scar-card portfolio-reactive p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-lg font-medium text-white">Most Helpful Follow-Up Checks</h2>
@@ -140,7 +140,7 @@ export default function TabLearningBenchmark({ activeDecisionId }: { activeDecis
 
       {/* 3. All 25 Shipments Results Table */}
       {benchmark && (
-        <section className="scar-card scar-reactive p-6 sm:p-8">
+        <section className="scar-card portfolio-reactive p-6 sm:p-8">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-medium text-white">All 25 Test Shipments</h2>
             <button

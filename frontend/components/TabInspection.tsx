@@ -19,7 +19,7 @@ import {
 import type { ComparisonResponse, HealthStatus, InspectionDepth, Shipment } from "@/lib/types";
 import { api } from "@/lib/api";
 import SecomDriftChart from "@/components/SecomDriftChart";
-import { AgentMeshCanvas, DottedWaveBanner } from "@/components/AmbientBackdrop";
+import { AgentMeshStage, DottedWaveBanner } from "@/components/AmbientBackdrop";
 
 interface Props {
   shipments: Shipment[];
@@ -92,6 +92,7 @@ export default function TabInspection({
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [humanSignoff, setHumanSignoff] = useState<string | null>(null);
+  const [chosenDecision, setChosenDecision] = useState<"RELEASE" | "HOLD" | "REVIEW" | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [bandRunning, setBandRunning] = useState(false);
 
@@ -102,6 +103,7 @@ export default function TabInspection({
     setUploading(true);
     setError(null);
     setHumanSignoff(null);
+    setChosenDecision(null);
     try {
       const res = await api.ingestDoc(file, false, inspectionDepth);
       setUploadedFileName(file.name);
@@ -129,9 +131,10 @@ export default function TabInspection({
 
   const handleHumanDecision = async (verdict: "RELEASE" | "HOLD" | "REVIEW") => {
     if (!comparison) return;
+    setChosenDecision(verdict);
     try {
       const res = await api.submitHumanReview(comparison.on_result.decision_id, verdict, "Quality Lead");
-      setHumanSignoff(`Saved your final call: ${res.human_verdict}`);
+      setHumanSignoff(`Saved final call: ${res.human_verdict}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save decision");
     }
@@ -150,7 +153,7 @@ export default function TabInspection({
         simulated: true,
       });
       setFeedbackMsg(
-        `Saved rating for "${topStrategy.replaceAll("_", " ")}": ${res.q_before.toFixed(2)} → ${res.q_after.toFixed(2)}`
+        `Saved helpfulness vote (${res.q_before.toFixed(2)} → ${res.q_after.toFixed(2)})`
       );
       await onRunCompare(comparison.shipment.report_id, false);
     } catch (err) {
@@ -165,42 +168,35 @@ export default function TabInspection({
   const hasBandVerdict =
     comparison?.band_trace && comparison.band_trace.band_status !== "PREVIEW_ONLY";
 
-  // Workflow stage indicator matching `scartrace _ games.html`
-  const flowStep = loading || uploading ? 2 : hasBandVerdict ? 4 : comparison ? 3 : 1;
+  // Workflow stage tracking matching `.flow`
+  const flowStep = loading || uploading ? 2 : hasBandVerdict || bandRunning ? 4 : chosenDecision ? 3 : comparison ? 2 : 1;
+
+  const isRisky = comparison?.on_result.gate_verdict !== "RELEASE";
+  const resolvedLine =
+    comparison?.on_result.hop_path[comparison.on_result.hop_path.length - 1]?.split(": ")[1] ||
+    comparison?.shipment.supplier ||
+    "Factory line";
 
   return (
     <div className="space-y-7">
-      {/* HERO INTRO SECTION matching `scartrace _ games.html` */}
-      <section className="scar-intro scar-reactive flex flex-col justify-between gap-8 px-7 py-10 md:flex-row md:items-center md:px-11 md:py-12">
-        {/* Subtle decorative SVG contour lines matching hero-wave */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 left-1/4 z-0 overflow-hidden opacity-25 [mask-image:linear-gradient(90deg,transparent,black_55%)]"
-        >
-          <svg viewBox="0 0 600 320" className="scar-hero-wave h-full w-full fill-none stroke-[#aef6cf]/40 stroke-[1]">
-            <path d="M-20 80 C 120 20, 260 150, 420 75 S 560 40, 640 110" />
-            <path d="M-20 130 C 140 70, 280 200, 430 120 S 560 85, 640 160" />
-            <path d="M-20 180 C 160 120, 300 245, 450 170 S 570 135, 640 210" />
-            <path d="M-20 230 C 170 175, 310 290, 470 220 S 580 185, 640 255" />
-          </svg>
-        </div>
-
-        <div className="relative z-10 max-w-xl">
-          <div className="inline-flex items-center gap-2.5 font-mono text-[11px] uppercase tracking-[0.14em] text-zinc-300">
-            <span className="h-2 w-2 rounded-full bg-[#aef6cf] shadow-[0_0_12px_#5fe6a0]" />
-            Supply Chain / Quality Intelligence
+      {/* 1. EXACT INTRO HERO SECTION matching `scartrace _ games.html` over live 3D #scene */}
+      <section className="scar-intro portfolio-reactive flex min-h-[340px] flex-col justify-between gap-6 p-8 sm:flex-row sm:items-end sm:p-11">
+        <div className="relative z-10 max-w-[590px]">
+          <div className="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.13em] text-[#b9bac0]">
+            <span className="h-[7px] w-[7px] rounded-full bg-white shadow-[0_0_12px_white]" />
+            SUPPLY CHAIN / QUALITY INTELLIGENCE
           </div>
-          <h1 className="mt-4 text-4xl font-semibold leading-[1.04] tracking-tight text-white sm:text-5xl">
+          <h1 className="mt-5 text-4xl font-semibold leading-[1.02] tracking-[-0.06em] text-white sm:text-6xl">
             Every shipment.
             <br />
-            <span className="text-zinc-400">Informed by memory.</span>
+            <em className="not-italic text-[#b5b5b5]">Informed by memory.</em>
           </h1>
-          <p className="mt-4 max-w-md text-sm leading-relaxed text-zinc-300">
-            Drop in any shipment PDF or CSV. ScarTrace automatically traces who really made the parts, checks past defects, and explains the decision in plain language.
+          <p className="mt-4 max-w-[490px] text-[15px] leading-relaxed text-[#c4c4c4]">
+            Inspect semiconductor shipments, uncover historical risks and coordinate five specialist agents before making a quality decision.
           </p>
           <a
             href="#stage1"
-            className="mt-6 inline-flex items-center gap-6 rounded-full bg-[#f3f3f3] px-5 py-3 text-xs font-semibold text-[#101014] transition hover:bg-[#aef6cf]"
+            className="mt-5 inline-flex items-center gap-8 rounded-full bg-[#f3f3f3] px-5 py-3 text-xs font-semibold text-[#101014] transition hover:bg-[#aef6cf]"
           >
             Start inspection <span>↘</span>
           </a>
@@ -208,10 +204,10 @@ export default function TabInspection({
 
         <div
           aria-hidden="true"
-          className="relative z-10 hidden flex-col items-end justify-between self-stretch text-right font-mono text-[11px] tracking-[0.16em] text-zinc-400 md:flex"
+          className="relative z-10 hidden flex-col items-end justify-between gap-12 self-stretch text-right font-mono text-[11px] tracking-[0.14em] text-zinc-300 drop-shadow-[0_2px_8px_#000] md:flex"
         >
           <span>SC / 01</span>
-          <span className="leading-relaxed text-zinc-300">
+          <span className="leading-relaxed">
             INSPECT
             <br />
             RECALL
@@ -221,30 +217,31 @@ export default function TabInspection({
         </div>
       </section>
 
-      {/* GUIDED WORKFLOW LABEL & UNDERLINE FLOW BAR matching `.flow` */}
+      {/* 2. GUIDED WORKFLOW HEADER + UNDERLINE FLOW BAR */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between font-mono text-[10px] tracking-[0.14em] text-zinc-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] tracking-[0.13em] text-[#b9bac0]">
           <span>INSPECTION WORKSPACE</span>
           <span>01 — 04 / GUIDED WORKFLOW</span>
         </div>
-        <div aria-label="Inspection progress" className="grid grid-cols-4 gap-2.5">
+
+        <div aria-label="Inspection progress" className="grid grid-cols-4 gap-0">
           {[
-            { n: 1, label: "01 · Upload File" },
-            { n: 2, label: "02 · History & Verdict" },
-            { n: 3, label: "03 · Sign-Off" },
-            { n: 4, label: "04 · Specialist Team" },
+            { n: 1, label: "01 · Input" },
+            { n: 2, label: "02 · History" },
+            { n: 3, label: "03 · Decision" },
+            { n: 4, label: "04 · Agents" },
           ].map((s) => {
             const isCurrent = flowStep === s.n;
             const isComplete = flowStep > s.n;
             return (
               <div
                 key={s.n}
-                className={`border-b-2 pb-2.5 pt-1 text-[11px] transition-colors sm:text-xs ${
+                className={`border-b-2 px-1 pb-3.5 pt-2 text-[11px] transition-colors sm:text-xs ${
                   isCurrent
-                    ? "border-[#aef6cf] font-semibold text-[#aef6cf]"
+                    ? "border-[#aef6cf] font-bold text-[#aef6cf]"
                     : isComplete
-                    ? "border-[#5fe6a0]/60 text-zinc-200"
-                    : "border-white/15 text-zinc-500"
+                    ? "border-[#5fe6a0] text-zinc-200"
+                    : "border-white/20 text-[#a9a9ad]"
                 }`}
               >
                 {s.label}
@@ -254,7 +251,7 @@ export default function TabInspection({
         </div>
       </div>
 
-      {/* STEP 1: Automated File Upload & Auto-Detection (Zero Manual Dropdown) */}
+      {/* 3. STEP 1 (#stage1): Automated Upload + Depth Mode (Zero Manual Dropdown) */}
       <section
         id="stage1"
         onDragOver={(e) => {
@@ -268,20 +265,18 @@ export default function TabInspection({
           const f = e.dataTransfer.files?.[0];
           if (f) void handleFile(f);
         }}
-        className={`scar-card scar-reactive p-6 sm:p-8 ${
-          dragOver ? "border-[#aef6cf]/60 ring-1 ring-[#aef6cf]/30" : ""
+        className={`scar-card portfolio-reactive scroll-mt-24 p-6 sm:p-8 ${
+          dragOver ? "border-[#aef6cf] ring-1 ring-[#aef6cf]/30" : ""
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
-              Step 1
-            </span>
-            <h2 className="mt-1 text-xl font-medium tracking-tight text-white">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#c2c5c9]">Step 1</div>
+            <h2 className="mt-2 text-2xl font-medium tracking-[-0.045em] text-white">
               Upload Shipment Document (Auto-Detected)
             </h2>
             <p className="mt-1 text-xs text-zinc-400">
-              Drop or upload any PDF or CSV—ScarTrace automatically reads the lot, supplier, parts, and sensors without manual selection.
+              Drop any PDF or CSV—ScarTrace automatically reads the lot, supplier, parts, and tests without manual selection.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -291,9 +286,10 @@ export default function TabInspection({
                 setUploadedFileName(null);
                 onSelectReportId("RPT-001");
                 setHumanSignoff(null);
+                setChosenDecision(null);
                 void onRunCompare("RPT-001", false);
               }}
-              className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-200 transition hover:border-white/40 hover:bg-white/[0.08]"
+              className="rounded-[9px] border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-200 transition hover:border-white/40 hover:bg-white/[0.08]"
             >
               Sample: Risky Lot
             </button>
@@ -303,18 +299,19 @@ export default function TabInspection({
                 setUploadedFileName(null);
                 onSelectReportId("RPT-025");
                 setHumanSignoff(null);
+                setChosenDecision(null);
                 void onRunCompare("RPT-025", false);
               }}
-              className="rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-200 transition hover:border-white/40 hover:bg-white/[0.08]"
+              className="rounded-[9px] border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs text-zinc-200 transition hover:border-white/40 hover:bg-white/[0.08]"
             >
               Sample: Safe Lot
             </button>
           </div>
         </div>
 
-        {/* Clean Drag-and-Drop Zone + Upload Button */}
-        <label className="mt-5 flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-white/20 bg-black/45 px-6 py-7 text-center transition hover:border-[#aef6cf]/55 hover:bg-white/[0.02]">
-          <div className="flex items-center gap-2 rounded-full bg-[#f3f3f3] px-5 py-2.5 text-xs font-semibold text-[#0b0d0c] transition hover:bg-[#aef6cf]">
+        {/* Upload Zone */}
+        <label className="mt-5 flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-white/25 bg-[#060807]/85 px-6 py-7 text-center transition hover:border-[#aef6cf]/60 hover:bg-white/[0.02]">
+          <div className="flex items-center gap-2 rounded-[12px] bg-[#f3f3f3] px-5 py-3 text-xs font-semibold text-[#0b0d0c] transition hover:bg-[#aef6cf]">
             <FileUp className="h-4 w-4" />
             {uploading ? "Reading & Auto-Detecting..." : "Upload PDF / CSV File"}
           </div>
@@ -334,12 +331,12 @@ export default function TabInspection({
         </label>
 
         {/* Inspection Depth Selector: Lightly / Normally / Deeply */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-black/45 px-4 py-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#060807]/80 px-4 py-3">
           <div className="flex items-center gap-2 text-xs text-zinc-300">
             <SearchCheck className="h-4 w-4 text-[#aef6cf]" />
             <span>How thoroughly should ScarTrace inspect?</span>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-[#0d0f10] p-1">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-[#0d100f] p-1">
             {DEPTH_OPTIONS.map((opt) => {
               const active = inspectionDepth === opt.id;
               return (
@@ -360,9 +357,9 @@ export default function TabInspection({
           </div>
         </div>
 
-        {/* Auto-Detected Shipment Card */}
+        {/* Auto-Detected Shipment Summary */}
         {activeShipment && (
-          <div className="mt-4 rounded-2xl border border-[#aef6cf]/20 bg-black/50 p-4 text-xs">
+          <div className="mt-5 border-t border-white/10 pt-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium text-[#aef6cf]">
                 {uploadedFileName
@@ -409,34 +406,30 @@ export default function TabInspection({
         </div>
       )}
 
-      {/* Animated Dotted Wave Scan Handoff matching `#handoff` */}
+      {/* 4. DOTTED WAVE HANDOFF (#handoff) */}
       {(loading || uploading) && (
         <DottedWaveBanner
           label={
             uploading
-              ? "Reading uploaded document · detecting lot, supplier & tests"
+              ? "Scanning document · matching historical evidence"
               : inspectionDepth === "deep"
-              ? "Running deep audit · checking factory history, sensors & rules"
-              : inspectionDepth === "light"
-              ? "Running fast screen · verifying rules & checklist"
+              ? "Running deep audit · connecting factory signals & memory"
               : "Connecting shipment signals to supplier memory"
           }
         />
       )}
 
-      {/* STEP 2: Side-by-Side Comparison */}
+      {/* 5. STEP 2 (#stage2): Comparison + Signature `.historyline` 3-Node Timeline */}
       {comparison && !loading && (
-        <section className="space-y-4">
+        <section id="stage2" className="scroll-mt-24 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
-                Step 2
-              </span>
-              <h2 className="mt-1 text-xl font-medium tracking-tight text-white">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#c2c5c9]">Step 2</div>
+              <h2 className="mt-1.5 text-2xl font-medium tracking-[-0.045em] text-white">
                 Does History Change the Decision?
               </h2>
             </div>
-            <span className="rounded-full border border-[#aef6cf]/25 bg-[#0c110e] px-3.5 py-1 text-[11px] text-zinc-200">
+            <span className="rounded-full border border-[#aef6cf]/25 bg-black/60 px-3.5 py-1 text-[11px] text-zinc-200">
               Mode:{" "}
               <strong className="text-[#aef6cf]">
                 {DEPTH_OPTIONS.find((d) => d.id === (comparison.inspection_depth || inspectionDepth))?.label || "Normally"}
@@ -445,21 +438,19 @@ export default function TabInspection({
           </div>
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-            <div className="scar-card scar-reactive p-6">
-              <div className="text-xs font-medium text-zinc-400">Without Memory (Standard AI)</div>
+            <div className="scar-card portfolio-reactive scar-split-left min-h-[220px] p-6 sm:p-7">
+              <div className="text-xs text-[#c2c2c6]">Without Memory (Standard AI)</div>
               <div className="mt-3">
                 <SimpleVerdictBadge verdict={comparison.off_result.verdict} />
               </div>
               <p className="mt-4 text-sm leading-relaxed text-zinc-300">{comparison.off_result.reason}</p>
             </div>
 
-            <div className="scar-card scar-card-mint scar-reactive p-6">
+            <div className="scar-card scar-card-mint portfolio-reactive scar-split-right min-h-[220px] p-6 sm:p-7">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-zinc-200">With ScarTrace Memory</span>
+                <span className="text-xs text-[#c2c2c6]">With ScarTrace Memory</span>
                 {comparison.flipped && (
-                  <span className="rounded-full border border-[#aef6cf]/35 bg-[#aef6cf]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#aef6cf]">
-                    Decision Changed
-                  </span>
+                  <span className="text-xs font-medium text-[#aef6cf]">Decision Changed</span>
                 )}
               </div>
               <div className="mt-3">
@@ -474,13 +465,14 @@ export default function TabInspection({
 
               <p className="mt-4 text-sm leading-relaxed text-zinc-100">{comparison.on_result.reason}</p>
 
-              {/* Plain-English Key Findings */}
-              <div className="mt-5 space-y-2.5 border-t border-white/[0.08] pt-4 text-xs text-zinc-300">
+              <hr className="my-4 border-white/10" />
+
+              <div className="space-y-2 text-xs text-zinc-300">
                 {comparison.on_result.hop_path.length > 0 && (
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="text-zinc-500">Who actually made these parts: </span>
-                      <span className="text-zinc-100">
+                      <span className="text-zinc-500">Supply chain trace: </span>
+                      <span>
                         {comparison.on_result.hop_path
                           .slice(0, 3)
                           .map((h) => h.split(": ")[1] || h)
@@ -490,7 +482,7 @@ export default function TabInspection({
                     <button
                       type="button"
                       onClick={() => onOpenSupplierTab(comparison.shipment.supplier)}
-                      className="shrink-0 text-[#aef6cf] underline decoration-[#aef6cf]/40 underline-offset-4 hover:text-white"
+                      className="rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] text-zinc-200 hover:border-white/40"
                     >
                       View details
                     </button>
@@ -499,7 +491,7 @@ export default function TabInspection({
 
                 {scItems.length > 0 && (
                   <div>
-                    <span className="text-zinc-500">Past failures at this factory: </span>
+                    <span className="text-zinc-500">Past failures found: </span>
                     <span className="text-rose-300">{scItems.map((s) => s.id).join(", ")}</span>
                   </div>
                 )}
@@ -519,33 +511,32 @@ export default function TabInspection({
                   <span
                     className={
                       comparison.secom_context.drift_level === "HIGH"
-                        ? "text-rose-300"
+                        ? "text-[#fda4af]"
                         : comparison.secom_context.drift_level === "MODERATE"
                         ? "text-amber-300"
                         : "text-[#aef6cf]"
                     }
                   >
                     {comparison.secom_context.drift_level === "HIGH"
-                      ? "Unusual spikes detected on production line"
+                      ? "Unusual sensor readings detected"
                       : comparison.secom_context.drift_level === "MODERATE"
-                      ? "Slightly elevated sensor readings"
-                      : "All sensor readings look normal"}
+                      ? "Slightly elevated readings"
+                      : "All sensor readings normal"}
                   </span>
                 </div>
 
                 {comparison.on_result.redactions.length > 0 && (
                   <div className="flex items-center gap-1.5 text-[#aef6cf]">
                     <ShieldCheck className="h-3.5 w-3.5" />
-                    Auto-hid {comparison.on_result.redactions.length} sensitive item(s) before saving to memory
+                    Auto-hid {comparison.on_result.redactions.length} sensitive item(s) before storing in memory
                   </div>
                 )}
               </div>
 
-              {/* Plain-English Deep Audit Breakdown when Deeply mode is active */}
               {deepFindings && (
                 <div className="mt-4 rounded-xl border border-[#aef6cf]/20 bg-black/50 p-4 text-xs">
                   <div className="font-semibold text-[#aef6cf]">Deep Inspection Highlights</div>
-                  <div className="mt-2.5 grid grid-cols-2 gap-3 text-zinc-300 sm:grid-cols-4">
+                  <div className="mt-2 grid grid-cols-2 gap-3 text-zinc-300 sm:grid-cols-4">
                     <div>
                       <div className="text-[10px] text-zinc-500">Past Cases Checked</div>
                       <div className="font-semibold text-white">{deepFindings.recalled_memory_count}</div>
@@ -566,8 +557,8 @@ export default function TabInspection({
                     </div>
                   </div>
                   {deepFindings.hindsight_synthesis && (
-                    <div className="mt-3 border-t border-white/[0.08] pt-2.5 text-zinc-300">
-                      <span className="text-zinc-500">Summary from past records: </span>
+                    <div className="mt-2.5 border-t border-white/[0.08] pt-2 text-zinc-300">
+                      <span className="text-zinc-500">Memory summary: </span>
                       {deepFindings.hindsight_synthesis}
                     </div>
                   )}
@@ -575,20 +566,57 @@ export default function TabInspection({
               )}
             </div>
           </div>
+
+          {/* EXACT `.historyline` 3-Node Evidence Card from `scartrace _ games.html` */}
+          <div className="scar-card portfolio-reactive p-6">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#c2c5c9]">
+              Historical Evidence · Plain Summary
+            </div>
+            <div className="mt-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+              <div className="flex-1 rounded-[10px] border border-white/15 bg-black/35 p-3.5">
+                <small className="block text-[11px] text-zinc-400">Previous comparable shipment</small>
+                <b className="mt-1.5 block text-[13px] text-white">
+                  {scItems.length > 0
+                    ? `${scItems.length} past defect report(s) at ${resolvedLine}`
+                    : "All previous shipments passed"}
+                </b>
+              </div>
+              <span className="hidden h-[1px] w-9 bg-[#aef6cf] shadow-[0_0_8px_#aef6cf] sm:block" />
+              <div className="flex-1 rounded-[10px] border border-white/15 bg-black/35 p-3.5">
+                <small className="block text-[11px] text-zinc-400">Current inspection</small>
+                <b className="mt-1.5 block text-[13px] text-white">
+                  {comparison.secom_context.drift_level === "HIGH"
+                    ? "Unusual factory sensor readings"
+                    : "Normal factory sensor readings"}
+                </b>
+              </div>
+              <span className="hidden h-[1px] w-9 bg-[#aef6cf] shadow-[0_0_8px_#aef6cf] sm:block" />
+              <div className="flex-1 rounded-[10px] border border-white/15 bg-black/35 p-3.5">
+                <small className="block text-[11px] text-zinc-400">Memory recommendation</small>
+                <b className={`mt-1.5 block text-[13px] ${isRisky ? "text-[#fda4af]" : "text-[#aef6cf]"}`}>
+                  {comparison.on_result.gate_verdict === "HOLD"
+                    ? "Hold before entering stock"
+                    : comparison.on_result.gate_verdict === "REVIEW"
+                    ? "Hold for engineering review"
+                    : "Safe to approve release"}
+                </b>
+              </div>
+            </div>
+          </div>
         </section>
       )}
 
-      {/* STEP 3: Simple Actions + 5-Agent Team Mesh & Verdict */}
+      {/* 6. STEP 3 (#stage3): Final Human Sign-Off + Glowing Mint Team CTA */}
       {comparison && !loading && (
-        <section className="scar-card scar-reactive p-6 sm:p-8">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
-            Step 3
-          </span>
-          <h2 className="mt-1 text-xl font-medium tracking-tight text-white">Your Decision &amp; Next Steps</h2>
+        <section id="stage3" className="scar-card portfolio-reactive scroll-mt-24 p-6 sm:p-8">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#c2c5c9]">Step 3</div>
+          <h2 className="mt-2 text-2xl font-medium tracking-[-0.045em] text-white">
+            Your Decision &amp; Next Steps
+          </h2>
 
           <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-2">
             <div>
-              <div className="flex items-center gap-2 text-xs font-medium text-zinc-200">
+              <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
                 <UserCheck className="h-4 w-4 text-[#aef6cf]" />
                 Final Human Sign-Off
               </div>
@@ -596,122 +624,124 @@ export default function TabInspection({
                 You always have the final call on whether this shipment enters inventory.
               </p>
               <div className="mt-3.5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleHumanDecision("HOLD")}
-                  className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
-                >
-                  Confirm Hold
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleHumanDecision("REVIEW")}
-                  className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
-                >
-                  Send to Review
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleHumanDecision("RELEASE")}
-                  className="rounded-xl border border-[#aef6cf]/35 bg-[#aef6cf]/10 px-4 py-2.5 text-xs font-semibold text-[#aef6cf] transition hover:bg-[#aef6cf]/20"
-                >
-                  Approve Release
-                </button>
+                {(
+                  [
+                    { id: "HOLD", label: "Confirm Hold", tone: "text-rose-200 border-rose-500/35 bg-rose-500/10" },
+                    { id: "REVIEW", label: "Send to Review", tone: "text-amber-200 border-amber-500/35 bg-amber-500/10" },
+                    { id: "RELEASE", label: "Approve Release", tone: "text-[#aef6cf] border-[#aef6cf]/35 bg-[#aef6cf]/10" },
+                  ] as const
+                ).map((btn) => {
+                  const chosen = chosenDecision === btn.id;
+                  const dimmed = chosenDecision !== null && !chosen;
+                  return (
+                    <button
+                      key={btn.id}
+                      type="button"
+                      aria-pressed={chosen}
+                      onClick={() => void handleHumanDecision(btn.id)}
+                      className={`min-h-[44px] rounded-[9px] border px-4 py-2 text-xs font-semibold transition ${
+                        btn.tone
+                      } ${chosen ? "!bg-[#08090b] ring-1 ring-current" : ""} ${dimmed ? "opacity-50" : ""}`}
+                    >
+                      {chosen ? `✓ ${btn.label}` : btn.label}
+                    </button>
+                  );
+                })}
               </div>
               {humanSignoff && <p className="mt-3 text-xs text-[#aef6cf]">{humanSignoff}</p>}
             </div>
 
-            <div className="space-y-3 border-t border-white/[0.08] pt-5 md:border-l md:border-t-0 md:pl-6 md:pt-0">
+            <div className="space-y-3 md:border-l md:border-white/15 md:pl-6">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-zinc-200">5-Specialist Team Check</span>
+                <span className="text-xs font-semibold text-zinc-300">Team Review &amp; Learning</span>
                 <button
                   type="button"
                   disabled={bandRunning}
                   onClick={() => void handleBandRun()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#aef6cf] px-4 py-2 text-xs font-bold text-[#09251c] shadow-[0_0_20px_rgba(95,230,160,0.28)] transition hover:bg-white disabled:opacity-50"
+                  className="agent-cta inline-flex items-center gap-2 rounded-[9px] px-4 py-2.5 text-xs"
                 >
                   <Bot className="h-3.5 w-3.5" />
-                  {bandRunning ? "Checking with Team..." : "Run 5-Agent Band Check"}
+                  {bandRunning ? "Sending to 5 Agents..." : "Run 5-Agent Band Check"}
                 </button>
               </div>
-
-              {(bandRunning || hasBandVerdict) && <AgentMeshCanvas active={bandRunning} />}
-
-              {hasBandVerdict && comparison.band_trace && (
-                <div className="rounded-2xl border border-[#aef6cf]/25 bg-black/60 p-4 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-white">5-Agent Team Verdict</span>
-                    <SimpleVerdictBadge
-                      verdict={comparison.band_trace.final_verdict || comparison.on_result.gate_verdict}
-                    />
-                  </div>
-
-                  {comparison.band_trace.band_status === "BAND_UNAVAILABLE" && (
-                    <div className="mt-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-rose-200">
-                      Team desktop channel is offline right now; showing automated safety review.
-                    </div>
-                  )}
-
-                  <div className="mt-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
-                    <div className="text-[11px] font-medium text-zinc-400">Why this decision was made:</div>
-                    <p className="mt-1 leading-relaxed text-zinc-100">
-                      {comparison.band_trace.explanation || comparison.on_result.reason}
-                    </p>
-                  </div>
-
-                  <div className="mt-3 space-y-1.5">
-                    {comparison.band_trace.handoffs.map((step) => (
-                      <div
-                        key={step.step}
-                        className="flex items-start justify-between gap-2 rounded-xl border border-white/[0.06] bg-black/40 px-3 py-2"
-                      >
-                        <div>
-                          <span className="font-medium text-white">
-                            {step.step}. {AGENT_FRIENDLY_ROLE[step.agent] || step.agent}
-                          </span>
-                          <p className="mt-0.5 text-zinc-400">{step.summary}</p>
-                        </div>
-                        <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                            step.dispatched
-                              ? "bg-[#aef6cf]/15 text-[#aef6cf]"
-                              : "bg-white/[0.06] text-zinc-400"
-                          }`}
-                        >
-                          {step.dispatched ? "Checked" : "Waiting"}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-xs text-zinc-400">Was this check helpful?</span>
+              <p className="text-xs text-zinc-400">
+                Was this check helpful?{" "}
                 <button
                   type="button"
                   onClick={() => void handleFeedback(1)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1 text-xs text-zinc-200 hover:border-white/35"
+                  className="ml-1.5 inline-flex items-center gap-1 rounded-[9px] border border-white/15 bg-white/[0.04] px-2.5 py-1 text-xs text-zinc-200 hover:border-white/40"
                 >
                   <ThumbsUp className="h-3 w-3" /> Yes (+1)
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleFeedback(-1)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1 text-xs text-zinc-200 hover:border-white/35"
+                  className="ml-1.5 inline-flex items-center gap-1 rounded-[9px] border border-white/15 bg-white/[0.04] px-2.5 py-1 text-xs text-zinc-200 hover:border-white/40"
                 >
                   <ThumbsDown className="h-3 w-3" /> No (-1)
                 </button>
-              </div>
+              </p>
               {feedbackMsg && <p className="text-xs text-[#aef6cf]">{feedbackMsg}</p>}
             </div>
           </div>
         </section>
       )}
 
-      {/* SIMPLE PLAIN-ENGLISH BREAKDOWN (Replaces Confusing Technical Jargon Wall) */}
+      {/* 7. STEP 4 (#agentPanel): 5-Agent Mesh Visualization + Verdict */}
+      {comparison && !loading && (bandRunning || hasBandVerdict) && (
+        <section id="agentPanel" className="scar-card portfolio-reactive scar-reveal scroll-mt-24 p-6 sm:p-8">
+          <AgentMeshStage running={bandRunning} done={Boolean(hasBandVerdict && !bandRunning)} />
+
+          {hasBandVerdict && comparison.band_trace && (
+            <>
+              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-5">
+                {comparison.band_trace.handoffs.map((step) => (
+                  <div
+                    key={step.step}
+                    className={`rounded-xl border p-3 text-[11px] ${
+                      step.dispatched
+                        ? "border-[#34d399]/35 bg-[#101216]/75"
+                        : "border-white/10 bg-[#101216]/65"
+                    }`}
+                  >
+                    <b className="block text-white">{AGENT_FRIENDLY_ROLE[step.agent] || step.agent}</b>
+                    <small className="mt-0.5 block text-[10px] text-zinc-400">{step.agent}</small>
+                    <p className="mt-1.5 text-zinc-300">{step.summary}</p>
+                    <span
+                      className={`mt-2 inline-block text-[10px] font-medium ${
+                        step.dispatched ? "text-[#aef6cf]" : "text-zinc-500"
+                      }`}
+                    >
+                      {step.dispatched ? "✓ Checked" : "Pending"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div
+                id="agentVerdict"
+                className="mt-4 rounded-xl border border-white/15 bg-[#0a0c10]/75 p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#c2c5c9]">
+                    5-Agent Band Team Verdict · Room {(comparison.band_trace.room_id || health?.band.room_id || "").slice(0, 8)}
+                  </div>
+                  <SimpleVerdictBadge
+                    verdict={comparison.band_trace.final_verdict || comparison.on_result.gate_verdict}
+                  />
+                </div>
+                <p className="mt-3 text-sm leading-relaxed text-zinc-100">
+                  {comparison.band_trace.explanation || comparison.on_result.reason}
+                </p>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {/* 8. `#technical` SIMPLE PLAIN-ENGLISH BREAKDOWN */}
       {comparison && !loading && (
-        <section className="scar-card scar-reactive overflow-hidden">
+        <section id="technical" className="scar-card portfolio-reactive scroll-mt-24 overflow-hidden">
           <button
             type="button"
             onClick={() => setShowSimpleDetails((v) => !v)}
@@ -732,7 +762,6 @@ export default function TabInspection({
 
           {showSimpleDetails && (
             <div className="space-y-5 border-t border-white/[0.08] p-6">
-              {/* 1. Simple 4-Step Story */}
               <div>
                 <h3 className="text-sm font-semibold text-white">How ScarTrace Reached This Decision</h3>
                 <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -748,9 +777,7 @@ export default function TabInspection({
 
                   <div className="rounded-xl border border-white/[0.08] bg-black/45 p-4 text-xs">
                     <div className="font-mono text-[10px] text-[#aef6cf]">02 · TRUE FACTORY</div>
-                    <div className="mt-1 font-semibold text-white">
-                      {comparison.on_result.hop_path[2]?.split(": ")[1] || comparison.shipment.supplier}
-                    </div>
+                    <div className="mt-1 font-semibold text-white">{resolvedLine}</div>
                     <p className="mt-1 text-zinc-400">
                       Traced past the broker name on paperwork to find the actual manufacturing line.
                     </p>
@@ -759,9 +786,7 @@ export default function TabInspection({
                   <div className="rounded-xl border border-white/[0.08] bg-black/45 p-4 text-xs">
                     <div className="font-mono text-[10px] text-[#aef6cf]">03 · SAFETY &amp; HISTORY</div>
                     <div className="mt-1 font-semibold text-white">
-                      {scItems.length > 0
-                        ? `${scItems.length} Past Defect(s) Found`
-                        : "Clean Supplier History"}
+                      {scItems.length > 0 ? `${scItems.length} Past Defect(s) Found` : "Clean Supplier History"}
                     </div>
                     <p className="mt-1 text-zinc-400">
                       {activePol
@@ -781,7 +806,6 @@ export default function TabInspection({
                 </div>
               </div>
 
-              {/* 2. Plain-English Routine Checklist */}
               <div>
                 <h3 className="text-sm font-semibold text-white">Shipment Test Checklist</h3>
                 <div className="mt-2.5 flex flex-wrap gap-2 text-xs">
@@ -815,7 +839,6 @@ export default function TabInspection({
                 </div>
               </div>
 
-              {/* 3. Plain-English Sensor Chart */}
               <SecomDriftChart
                 secomRefId={comparison.secom_context.secom_ref_id}
                 waferLabel={comparison.secom_context.wafer_label}
@@ -826,7 +849,6 @@ export default function TabInspection({
                 topReadings={comparison.secom_context.top_sensor_readings}
               />
 
-              {/* 4. Optional Developer Data Toggle tucked neatly away */}
               <div className="rounded-xl border border-white/[0.06] bg-black/35">
                 <button
                   type="button"
