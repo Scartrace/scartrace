@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Activity, BookOpen, Cpu, Network, Shield, TrendingUp } from "lucide-react";
+import { Activity, BookOpen, Network, Shield, TrendingUp } from "lucide-react";
 import { api } from "@/lib/api";
 import type { ComparisonResponse, HealthStatus, Shipment } from "@/lib/types";
 import TabInspection from "@/components/TabInspection";
@@ -10,6 +10,11 @@ import TabKnowledgePolicies from "@/components/TabKnowledgePolicies";
 import TabLearningBenchmark from "@/components/TabLearningBenchmark";
 
 type TabId = "inspection" | "graph" | "knowledge" | "learning";
+
+function StatusDot({ ok, warn }: { ok?: boolean; warn?: boolean }) {
+  const color = ok ? "bg-emerald-400" : warn ? "bg-amber-400" : "bg-zinc-500";
+  return <span className={`h-1.5 w-1.5 rounded-full ${color}`} />;
+}
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabId>("inspection");
@@ -50,125 +55,118 @@ export default function HomePage() {
   }, []);
 
   const tabs: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
-    { id: "inspection", label: "1. Live Inspection & OFF/ON Diff", icon: <Activity className="h-4 w-4" /> },
-    { id: "graph", label: "2. 3-Hop Entity & SCAR Graph", icon: <Network className="h-4 w-4" /> },
-    { id: "knowledge", label: "3. Knowledge Pages & Policy Gate", icon: <BookOpen className="h-4 w-4" /> },
-    { id: "learning", label: "4. Q-Learning & 25-Case Benchmark", icon: <TrendingUp className="h-4 w-4" /> },
+    { id: "inspection", label: "Inspection & Diff", icon: <Activity className="h-3.5 w-3.5" /> },
+    { id: "graph", label: "Supply-Chain Graph", icon: <Network className="h-3.5 w-3.5" /> },
+    { id: "knowledge", label: "Knowledge & Policies", icon: <BookOpen className="h-3.5 w-3.5" /> },
+    { id: "learning", label: "Strategy & Benchmark", icon: <TrendingUp className="h-3.5 w-3.5" /> },
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      {/* Header & Live Stack Status */}
-      <header className="border-b border-slate-800 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="flex min-h-screen flex-col bg-[#060608] text-zinc-100">
+      {/* Minimal Obsidian Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#060608]/85 backdrop-blur-xl">
+        <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 pb-3.5">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-violet-500 text-slate-950 shadow-lg shadow-cyan-500/20">
-                <Shield className="h-6 w-6" />
+              <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-zinc-100">
+                <Shield className="h-4.5 w-4.5" />
               </div>
               <div>
-                <h1 className="text-lg font-bold tracking-tight text-white">
-                  ScarTrace <span className="font-normal text-cyan-400">• HackWithHyderabad 4.0</span>
-                </h1>
-                <p className="text-xs text-slate-400">
-                  Hindsight Multi-Hop Memory + UCI SECOM Drift + Deterministic Policy Gate + 5-Agent Band AI Mesh
+                <div className="flex items-center gap-2">
+                  <h1 className="text-base font-semibold tracking-tight text-white">ScarTrace</h1>
+                  <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+                    Quality Intelligence
+                  </span>
+                </div>
+                <p className="text-xs text-zinc-500">
+                  Persistent Multi-Hop Memory • Wafer Telemetry Drift • Deterministic Policy Gate
                 </p>
               </div>
             </div>
 
-            {/* Live Service Status Pills */}
-            <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${
-                  health?.hindsight.status === "CONNECTED"
-                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                    : "border-amber-500/40 bg-amber-500/15 text-amber-300"
-                }`}
-              >
-                <Cpu className="h-3 w-3" />
-                Hindsight: {health?.hindsight.status || "CHECKING"}
+            {/* Subtle Telemetry Status Indicators */}
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1">
+                <StatusDot ok={health?.hindsight.status === "CONNECTED"} warn={Boolean(health)} />
+                Memory: <span className="text-zinc-200">{health?.hindsight.status || "CHECKING"}</span>
               </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${
-                  health?.band.available
-                    ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
-                    : "border-rose-500/40 bg-rose-500/15 text-rose-300"
-                }`}
-              >
-                Band Mesh (5 Agents): {health?.band.status || "CHECKING"}
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1">
+                <StatusDot ok={health?.band.available} />
+                Agent Mesh: <span className="text-zinc-200">{health?.band.status || "CHECKING"}</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-cyan-200">
-                SECOM: {health?.secom.total_rows || 1567} wafers
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1">
+                <StatusDot ok />
+                SECOM: <span className="text-zinc-200">{health?.secom.total_rows || 1567}</span>
               </span>
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 ${
-                  health?.groq.configured
-                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                    : "border-slate-700 bg-slate-900 text-slate-300"
-                }`}
-              >
-                Groq: {health?.groq.configured ? "LIVE" : "SAFE FALLBACK"}
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1">
+                <StatusDot ok={health?.groq.configured} warn={Boolean(health && !health.groq.configured)} />
+                Inference: <span className="text-zinc-200">{health?.groq.configured ? "LIVE" : "FALLBACK"}</span>
               </span>
             </div>
           </div>
 
-          {/* 4-Tab Navigation */}
-          <nav className="mt-4 flex flex-wrap gap-2">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                  activeTab === tab.id
-                    ? "bg-cyan-500 text-slate-950 shadow-sm"
-                    : "border border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700 hover:text-white"
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
+          {/* Smooth Minimal Underline Tabs */}
+          <nav className="-mb-px flex gap-1 overflow-x-auto">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-2 border-b-2 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap transition-all duration-200 ${
+                    isActive
+                      ? "border-zinc-100 text-white"
+                      : "border-transparent text-zinc-500 hover:border-white/15 hover:text-zinc-300"
+                  }`}
+                >
+                  {tab.icon}
+                  {tab.label}
+                </button>
+              );
+            })}
           </nav>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
         {bootError && (
-          <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200">
+          <div className="mb-5 rounded-xl border border-rose-500/25 bg-rose-500/5 px-4 py-3 text-xs text-rose-300">
             {bootError}
           </div>
         )}
 
-        {activeTab === "inspection" && (
-          <TabInspection
-            shipments={shipments}
-            selectedReportId={selectedReportId}
-            onSelectReportId={setSelectedReportId}
-            comparison={comparison}
-            loading={loading}
-            onRunCompare={runCompare}
-            onComparisonUpdate={setComparison}
-            health={health}
-            onOpenGraph={(sup) => {
-              setGraphSupplier(sup);
-              setActiveTab("graph");
-            }}
-          />
-        )}
+        <div key={activeTab} className="animate-fade-slide">
+          {activeTab === "inspection" && (
+            <TabInspection
+              shipments={shipments}
+              selectedReportId={selectedReportId}
+              onSelectReportId={setSelectedReportId}
+              comparison={comparison}
+              loading={loading}
+              onRunCompare={runCompare}
+              onComparisonUpdate={setComparison}
+              health={health}
+              onOpenGraph={(sup) => {
+                setGraphSupplier(sup);
+                setActiveTab("graph");
+              }}
+            />
+          )}
 
-        {activeTab === "graph" && <TabSupplyGraph initialSupplier={graphSupplier} shipments={shipments} />}
+          {activeTab === "graph" && <TabSupplyGraph initialSupplier={graphSupplier} shipments={shipments} />}
 
-        {activeTab === "knowledge" && <TabKnowledgePolicies />}
+          {activeTab === "knowledge" && <TabKnowledgePolicies />}
 
-        {activeTab === "learning" && (
-          <TabLearningBenchmark activeDecisionId={comparison?.on_result.decision_id} />
-        )}
+          {activeTab === "learning" && (
+            <TabLearningBenchmark activeDecisionId={comparison?.on_result.decision_id} />
+          )}
+        </div>
       </main>
 
-      <footer className="border-t border-slate-900 py-4 text-center text-[11px] text-slate-500">
-        ScarTrace Prototype • Public UCI SECOM & NASA PCoE IGBT datasets separated from synthetic supplier records • Final shipment release authority remains with a human reviewer.
+      <footer className="border-t border-white/[0.06] py-4 text-center text-[11px] text-zinc-600">
+        ScarTrace Quality Intelligence • Reference telemetry isolated from supplier records • Final lot disposition requires human quality sign-off
       </footer>
     </div>
   );

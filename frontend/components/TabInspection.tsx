@@ -33,21 +33,21 @@ function VerdictBadge({ verdict }: { verdict: string }) {
   const v = verdict.toUpperCase();
   if (v === "RELEASE") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold tracking-wide text-emerald-300">
-        <CheckCircle2 className="h-3.5 w-3.5" /> RELEASE
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-emerald-300">
+        <CheckCircle2 className="h-3 w-3" /> RELEASE
       </span>
     );
   }
   if (v === "HOLD") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-3 py-1 text-xs font-semibold tracking-wide text-rose-300">
-        <ShieldAlert className="h-3.5 w-3.5" /> HOLD
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-rose-300">
+        <ShieldAlert className="h-3 w-3" /> HOLD
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-xs font-semibold tracking-wide text-amber-300">
-      <AlertTriangle className="h-3.5 w-3.5" /> REVIEW
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-amber-300">
+      <AlertTriangle className="h-3 w-3" /> REVIEW
     </span>
   );
 }
@@ -95,7 +95,7 @@ export default function TabInspection({
       const res = await api.runBandMesh(selectedShipment.report_id);
       onComparisonUpdate(res);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : "Band dispatch failed");
+      setUploadError(err instanceof Error ? err.message : "Agent mesh dispatch failed");
     } finally {
       setBandRunning(false);
     }
@@ -104,17 +104,17 @@ export default function TabInspection({
   const handleQuickSimReward = async (strategyId: string, reward: -1 | 0 | 1) => {
     if (!comparison) return;
     try {
-      const evId = `EVT-DEMO-${Date.now()}`;
+      const evId = `EVT-QA-${Date.now()}`;
       const res = await api.submitFeedback({
         decision_id: comparison.on_result.decision_id,
         event_id: evId,
         strategy_id: strategyId,
         reward,
-        rationale: `Simulated QA outcome (${reward >= 0 ? `+${reward}` : reward}) from Live Inspection console`,
+        rationale: `Recorded QA outcome (${reward >= 0 ? `+${reward}` : reward}) from Inspection console`,
         simulated: true,
       });
       setFeedbackBanner(
-        `[SIMULATED OUTCOME] ${strategyId}: Q ${res.q_before.toFixed(3)} → ${res.q_after.toFixed(3)} (Hindsight: ${res.retain_status})`
+        `[SIMULATED] ${strategyId}: Q ${res.q_before.toFixed(3)} → ${res.q_after.toFixed(3)} (${res.retain_status})`
       );
       await onRunCompare(comparison.shipment.report_id, false);
     } catch (err) {
@@ -130,22 +130,22 @@ export default function TabInspection({
         verdict,
         "Lead Quality Engineer"
       );
-      setHumanSignoff(`Human Final Sign-Off recorded: ${res.human_verdict} by ${res.reviewer}`);
+      setHumanSignoff(`Recorded sign-off: ${res.human_verdict} (${res.reviewer})`);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Human sign-off failed");
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Lot Selector + Quick Presets + CoC Uploader */}
+    <div className="space-y-5">
+      {/* Top Lot Selector + CoC Uploader */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 lg:col-span-8">
+        <div className="rounded-xl border border-white/[0.08] bg-[#0b0b0e] p-5 transition-colors lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">Incoming Shipment Lot Selector</h2>
-              <p className="text-xs text-slate-400">
-                Compare identical SHA-256 shipment inputs with Stateless AI (OFF) vs. Hindsight Multi-Hop Memory + Policy Gate (ON)
+              <h2 className="text-sm font-semibold text-zinc-100">Incoming Shipment Inspection</h2>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Evaluate identical SHA-256 shipment inputs under stateless baseline vs. persistent memory & policy gates
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -155,9 +155,9 @@ export default function TabInspection({
                   onSelectReportId("RPT-001");
                   void onRunCompare("RPT-001", false);
                 }}
-                className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/20"
+                className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
               >
-                Flagship Trap: KP-261218-L3 (₹24L)
+                Escalation Lot: KP-261218-L3
               </button>
               <button
                 type="button"
@@ -165,26 +165,26 @@ export default function TabInspection({
                   onSelectReportId("RPT-025");
                   void onRunCompare("RPT-025", false);
                 }}
-                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20"
+                className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] font-medium text-zinc-300 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
               >
-                Negative Control: SM-261218-09
+                Clean Baseline: SM-261218-09
               </button>
             </div>
           </div>
 
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <select
               value={selectedReportId}
               onChange={(e) => {
                 onSelectReportId(e.target.value);
                 setHumanSignoff(null);
               }}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none"
+              className="w-full rounded-lg border border-white/10 bg-[#060608] px-3 py-2 text-xs text-zinc-200 transition focus:border-white/30 focus:outline-none"
             >
               {shipments.map((s) => (
                 <option key={s.report_id} value={s.report_id}>
                   {s.lot_id} • {s.supplier} • {s.part} ({s.qty.toLocaleString()} units, ₹
-                  {(s.total_inr / 100000).toFixed(1)}L) [{s.scenario_type}]
+                  {(s.total_inr / 100000).toFixed(1)}L)
                 </option>
               ))}
             </select>
@@ -192,43 +192,43 @@ export default function TabInspection({
               type="button"
               disabled={loading || !selectedReportId}
               onClick={() => void onRunCompare(selectedReportId, false)}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-zinc-100 px-4 py-2 text-xs font-semibold text-zinc-950 transition duration-200 hover:bg-white disabled:opacity-50"
             >
-              <Play className="h-4 w-4" />
+              <Play className="h-3.5 w-3.5" />
               {loading ? "Evaluating..." : "Compare OFF vs. ON"}
             </button>
             <button
               type="button"
               disabled={bandRunning || !selectedReportId}
               onClick={() => void handleBandTrigger()}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-violet-500/50 bg-violet-500/15 px-3.5 py-2 text-xs font-semibold text-violet-200 transition hover:bg-violet-500/25 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-zinc-200 transition duration-200 hover:border-white/25 hover:bg-white/[0.08] disabled:opacity-50"
             >
-              <Bot className="h-4 w-4" />
-              {bandRunning ? "Dispatching..." : "Run 5-Agent Band Mesh"}
+              <Bot className="h-3.5 w-3.5" />
+              {bandRunning ? "Dispatching..." : "Dispatch Agent Mesh"}
             </button>
           </div>
 
-          {/* Shipment Summary + SECOM Telemetry Context */}
+          {/* Shipment Telemetry Bar */}
           {selectedShipment && (
-            <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-xs sm:grid-cols-5">
+            <div className="mt-4 grid grid-cols-2 gap-3 rounded-lg border border-white/[0.06] bg-[#060608] p-3 text-xs sm:grid-cols-5">
               <div>
-                <span className="text-slate-500">Vendor on CoC</span>
-                <div className="font-semibold text-slate-100">{selectedShipment.supplier}</div>
+                <span className="text-[11px] text-zinc-500">Vendor on CoC</span>
+                <div className="mt-0.5 font-medium text-zinc-100">{selectedShipment.supplier}</div>
               </div>
               <div>
-                <span className="text-slate-500">Part / Lot Value</span>
-                <div className="font-semibold text-slate-100">
+                <span className="text-[11px] text-zinc-500">Part & Exposure</span>
+                <div className="mt-0.5 font-medium text-zinc-100">
                   {selectedShipment.part_family} • ₹{(selectedShipment.total_inr / 100000).toFixed(1)}L
                 </div>
               </div>
               <div>
-                <span className="text-slate-500">Routine Screen</span>
-                <div className="font-semibold text-emerald-400">ALL ROUTINE PASS</div>
+                <span className="text-[11px] text-zinc-500">Routine Screen</span>
+                <div className="mt-0.5 font-medium text-emerald-400">ALL PASS</div>
               </div>
               <div>
-                <span className="text-slate-500">Extended Screen</span>
+                <span className="text-[11px] text-zinc-500">Extended Screen</span>
                 <div
-                  className={`font-semibold ${
+                  className={`mt-0.5 font-medium ${
                     selectedShipment.extended_screen_status === "PASS" ? "text-emerald-400" : "text-amber-300"
                   }`}
                 >
@@ -236,8 +236,8 @@ export default function TabInspection({
                 </div>
               </div>
               <div>
-                <span className="text-slate-500">SECOM Wafer Ref</span>
-                <div className="font-mono font-semibold text-cyan-300">
+                <span className="text-[11px] text-zinc-500">SECOM Wafer Ref</span>
+                <div className="mt-0.5 font-mono font-medium text-zinc-200">
                   {selectedShipment.secom_ref_id}
                   {comparison ? ` (|Z|=${comparison.secom_zscore})` : ""}
                 </div>
@@ -259,24 +259,24 @@ export default function TabInspection({
             const f = e.dataTransfer.files?.[0];
             if (f) void handleFile(f);
           }}
-          className={`flex flex-col justify-between rounded-xl border-2 border-dashed p-4 transition lg:col-span-4 ${
+          className={`flex flex-col justify-between rounded-xl border border-dashed p-5 transition duration-200 lg:col-span-4 ${
             dragOver
-              ? "border-cyan-400 bg-cyan-500/10"
-              : "border-slate-700 bg-slate-900/50 hover:border-slate-600"
+              ? "border-zinc-300 bg-white/[0.06]"
+              : "border-white/[0.12] bg-[#0b0b0e] hover:border-white/25"
           }`}
         >
           <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-              <FileUp className="h-4 w-4 text-cyan-400" />
-              Live CoC PDF / CSV Ingestion
+            <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+              <FileUp className="h-4 w-4 text-zinc-300" />
+              CoC Document Ingestion
             </div>
-            <p className="mt-1 text-xs text-slate-400">
-              Drop a Certificate of Conformance PDF or SECOM sensor CSV. Auto-extracts lot metadata, redacts PII/tokens via Memory Defense, and triggers Band Mesh.
+            <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
+              Drop a Certificate of Conformance PDF or wafer CSV. Extracts lot metadata, redacts sensitive tokens via Memory Defense, and triggers verification.
             </p>
           </div>
-          <label className="mt-3 inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700">
+          <label className="mt-4 inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-200 transition hover:border-white/20 hover:bg-white/[0.08]">
             <FileUp className="h-3.5 w-3.5" />
-            {uploading ? "Extracting & Redacting..." : "Choose CoC PDF or CSV"}
+            {uploading ? "Extracting & Redacting..." : "Upload CoC PDF / CSV"}
             <input
               type="file"
               accept=".pdf,.csv,.txt"
@@ -291,7 +291,7 @@ export default function TabInspection({
       </div>
 
       {uploadError && (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
+        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">
           {uploadError}
         </div>
       )}
@@ -299,13 +299,13 @@ export default function TabInspection({
       {comparison && (
         <>
           {/* SHA-256 Proof + SECOM Telemetry Drift Context Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#0b0b0e] px-4 py-3 text-xs">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-emerald-300">
-                <Lock className="h-3 w-3" />
-                SHA-256 MATCH: {comparison.input_hash.slice(0, 16)}…
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 font-mono text-[11px] text-zinc-300">
+                <Lock className="h-3 w-3 text-emerald-400" />
+                SHA-256: {comparison.input_hash.slice(0, 16)}…
               </span>
-              <span className="text-slate-400">
+              <span className="text-zinc-400">
                 SECOM Drift:{" "}
                 <strong
                   className={
@@ -318,86 +318,88 @@ export default function TabInspection({
                 >
                   {comparison.secom_context.drift_level}
                 </strong>{" "}
-                (RMS Z={comparison.secom_context.rms_zscore}, Max |Z|={comparison.secom_context.max_abs_zscore})
+                <span className="font-mono text-zinc-500">
+                  (RMS Z={comparison.secom_context.rms_zscore}, Max |Z|={comparison.secom_context.max_abs_zscore})
+                </span>
               </span>
               {comparison.flipped && (
-                <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 font-semibold text-cyan-300">
-                  COUNTERFACTUAL FLIP: {comparison.off_result.verdict} → {comparison.on_result.gate_verdict}
+                <span className="rounded-md border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-zinc-100">
+                  Decision Delta: {comparison.off_result.verdict} → {comparison.on_result.gate_verdict}
                 </span>
               )}
             </div>
             <button
               type="button"
               onClick={() => setShowRawJson((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-slate-300 hover:bg-slate-700"
+              className="inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-zinc-300 transition hover:bg-white/[0.07]"
             >
               <Code2 className="h-3.5 w-3.5" />
-              {showRawJson ? "Hide Raw LLM JSON" : "Show Raw LLM JSON"}
+              {showRawJson ? "Hide Raw JSON" : "View Raw JSON"}
             </button>
           </div>
 
           {/* Side-by-Side Counterfactual OFF vs ON Cards */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Memory OFF */}
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-5">
+            <div className="rounded-xl border border-white/[0.08] bg-[#0b0b0e] p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Baseline • Zero Hindsight Calls
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                    Stateless Baseline
                   </span>
-                  <h3 className="text-lg font-bold text-slate-100">Memory OFF (Stateless AI)</h3>
+                  <h3 className="mt-0.5 text-base font-semibold text-zinc-100">Memory OFF</h3>
                 </div>
                 <VerdictBadge verdict={comparison.off_result.verdict} />
               </div>
-              <p className="mt-3 text-sm leading-relaxed text-slate-300">{comparison.off_result.reason}</p>
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                <span className="rounded bg-slate-800 px-2 py-0.5 font-mono">
-                  Model: {comparison.off_result.model_used}
+              <p className="mt-3 text-xs leading-relaxed text-zinc-300">{comparison.off_result.reason}</p>
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+                <span className="rounded border border-white/[0.07] bg-[#060608] px-2 py-0.5 font-mono">
+                  {comparison.off_result.model_used}
                 </span>
                 {comparison.off_result.degraded && (
-                  <span className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-amber-300">
+                  <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-amber-300">
                     DEGRADED FALLBACK
                   </span>
                 )}
               </div>
               {showRawJson && (
-                <pre className="mt-3 max-h-48 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[11px] text-slate-300">
+                <pre className="mt-3 max-h-48 overflow-auto rounded-lg border border-white/[0.06] bg-[#060608] p-3 font-mono text-[11px] text-zinc-400">
                   {JSON.stringify(comparison.off_result.raw_json, null, 2)}
                 </pre>
               )}
             </div>
 
             {/* Memory ON */}
-            <div className="rounded-xl border border-cyan-500/30 bg-slate-900/80 p-5 shadow-lg shadow-cyan-950/20">
+            <div className="rounded-xl border border-white/[0.16] bg-[#0d0d11] p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
-                    Hindsight Multi-Hop + Deterministic Policy Gate
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                    Hindsight Memory + Deterministic Gate
                   </span>
-                  <h3 className="text-lg font-bold text-slate-100">Memory ON (ScarTrace)</h3>
+                  <h3 className="mt-0.5 text-base font-semibold text-white">Memory ON (ScarTrace)</h3>
                 </div>
                 <VerdictBadge verdict={comparison.on_result.gate_verdict} />
               </div>
 
               {comparison.on_result.memory_status !== "OK" && (
-                <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <div className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   <span>
                     <strong>{comparison.on_result.memory_status}:</strong>{" "}
-                    {comparison.on_result.memory_error || "Hindsight Cloud unavailable — never faking memory hits."}
+                    {comparison.on_result.memory_error || "Memory service unavailable — escalated to review."}
                   </span>
                 </div>
               )}
 
-              <p className="mt-3 text-sm leading-relaxed text-slate-200">{comparison.on_result.reason}</p>
+              <p className="mt-3 text-xs leading-relaxed text-zinc-200">{comparison.on_result.reason}</p>
 
-              {/* 3-Hop Path Pill Bar */}
+              {/* 3-Hop Path */}
               {comparison.on_result.hop_path.length > 0 && (
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
                   {comparison.on_result.hop_path.map((hop, idx) => (
                     <span
                       key={idx}
-                      className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-cyan-200"
+                      className="rounded border border-white/[0.08] bg-[#060608] px-2 py-1 text-[11px] text-zinc-300"
                     >
                       {hop}
                     </span>
@@ -405,9 +407,9 @@ export default function TabInspection({
                   <button
                     type="button"
                     onClick={() => onOpenGraph(comparison.shipment.supplier)}
-                    className="ml-auto text-xs font-medium text-cyan-400 hover:underline"
+                    className="ml-auto text-[11px] font-medium text-zinc-200 underline decoration-white/25 underline-offset-4 transition hover:text-white"
                   >
-                    Open 3-Hop Graph →
+                    Inspect Graph →
                   </button>
                 </div>
               )}
@@ -415,11 +417,11 @@ export default function TabInspection({
               {/* Memory Defense Redaction Chips */}
               {comparison.on_result.redactions.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-emerald-300">Memory Defense Redacted:</span>
+                  <span className="text-[11px] font-medium text-zinc-400">Memory Defense Redacted:</span>
                   {comparison.on_result.redactions.map((red, idx) => (
                     <span
                       key={idx}
-                      className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[10px] text-emerald-200"
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300"
                     >
                       <ShieldCheck className="h-3 w-3" /> {red.masked}
                     </span>
@@ -427,54 +429,54 @@ export default function TabInspection({
                 </div>
               )}
 
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-slate-400">
-                <span className="rounded bg-slate-800 px-2 py-0.5 font-mono">
-                  Decision: {comparison.on_result.decision_id}
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
+                <span className="rounded border border-white/[0.07] bg-[#060608] px-2 py-0.5 font-mono">
+                  {comparison.on_result.decision_id}
                 </span>
-                <span className="rounded bg-slate-800 px-2 py-0.5 font-mono">
-                  Raw LLM: {comparison.on_result.raw_verdict} | Gate: {comparison.on_result.gate_verdict}
+                <span className="rounded border border-white/[0.07] bg-[#060608] px-2 py-0.5 font-mono">
+                  Raw: {comparison.on_result.raw_verdict} • Gate: {comparison.on_result.gate_verdict}
                 </span>
               </div>
 
               {showRawJson && (
-                <pre className="mt-3 max-h-48 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[11px] text-slate-300">
+                <pre className="mt-3 max-h-48 overflow-auto rounded-lg border border-white/[0.06] bg-[#060608] p-3 font-mono text-[11px] text-zinc-400">
                   {JSON.stringify(comparison.on_result.raw_json, null, 2)}
                 </pre>
               )}
             </div>
           </div>
 
-          {/* Evidence Timeline + Simulated Q-Learning Action + Human Authority */}
+          {/* Evidence Timeline + Strategy Ranking + Human Authority */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 lg:col-span-7">
-              <h4 className="text-sm font-semibold text-slate-100">
-                Evidence Timeline & Temporal Policy Resolution
+            <div className="rounded-xl border border-white/[0.08] bg-[#0b0b0e] p-5 lg:col-span-7">
+              <h4 className="text-sm font-semibold text-zinc-100">
+                Evidence Timeline & Policy Resolution
               </h4>
-              <div className="mt-3 space-y-2.5">
+              <div className="mt-3 space-y-2">
                 {comparison.on_result.evidence.map((ev, idx) => {
                   const isSuperseded = ev.status === "SUPERSEDED" || ev.status === "EXPIRED";
                   return (
                     <div
                       key={`${ev.id}-${idx}`}
-                      className={`rounded-lg border p-3 text-xs ${
+                      className={`rounded-lg border p-3 text-xs transition ${
                         isSuperseded
-                          ? "border-slate-800 bg-slate-950/50 opacity-65"
+                          ? "border-white/[0.05] bg-[#060608] opacity-55"
                           : ev.kind === "SCAR"
-                          ? "border-rose-500/30 bg-rose-500/5"
+                          ? "border-rose-500/25 bg-rose-500/[0.04]"
                           : ev.kind === "POLICY_ACTIVE"
-                          ? "border-amber-500/30 bg-amber-500/5"
-                          : "border-slate-800 bg-slate-950/70"
+                          ? "border-amber-500/25 bg-amber-500/[0.04]"
+                          : "border-white/[0.07] bg-[#060608]"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`font-semibold ${isSuperseded ? "line-through text-slate-400" : "text-slate-100"}`}>
+                        <span className={`font-medium ${isSuperseded ? "line-through text-zinc-500" : "text-zinc-100"}`}>
                           {ev.title}
                         </span>
-                        <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                        <span className="shrink-0 rounded border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-zinc-400">
                           {ev.status}
                         </span>
                       </div>
-                      <p className={`mt-1 text-slate-400 ${isSuperseded ? "line-through" : ""}`}>{ev.detail}</p>
+                      <p className={`mt-1 text-zinc-400 ${isSuperseded ? "line-through" : ""}`}>{ev.detail}</p>
                     </div>
                   );
                 })}
@@ -482,29 +484,29 @@ export default function TabInspection({
             </div>
 
             <div className="space-y-4 lg:col-span-5">
-              {/* Quick Simulated Outcome Verification (60s Judge Walkthrough) */}
-              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                <div className="flex items-center justify-between">
-                  <h4 className="flex items-center gap-1.5 text-sm font-semibold text-slate-100">
-                    <Sparkles className="h-4 w-4 text-cyan-400" />
-                    Optional Action Q-Learning
+              {/* Optional Action Q-Learning */}
+              <div className="rounded-xl border border-white/[0.08] bg-[#0b0b0e] p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
+                    <Sparkles className="h-3.5 w-3.5 text-zinc-300" />
+                    Supplementary Strategy Ranking
                   </h4>
-                  <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">
-                    SIMULATED ENGINEER OUTCOME
+                  <span className="rounded border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-zinc-400">
+                    SIMULATED SANDBOX
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-slate-400">
-                  Never overrides mandatory policy gates. Ranks optional supplementary inspections via Q-learning.
+                <p className="mt-1 text-xs text-zinc-500">
+                  Ranks optional follow-up inspections via Q-learning without overriding mandatory policy gates.
                 </p>
                 <div className="mt-3 space-y-2">
                   {comparison.on_result.strategies.slice(0, 3).map((st) => (
                     <div
                       key={st.strategy_id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs"
+                      className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#060608] px-3 py-2 text-xs"
                     >
                       <div>
-                        <div className="font-semibold text-slate-100">{st.display_name}</div>
-                        <div className="font-mono text-[11px] text-cyan-300">
+                        <div className="font-medium text-zinc-100">{st.display_name}</div>
+                        <div className="font-mono text-[11px] text-zinc-400">
                           Q = {st.q_score.toFixed(3)} ({st.update_count} updates)
                         </div>
                       </div>
@@ -512,14 +514,14 @@ export default function TabInspection({
                         <button
                           type="button"
                           onClick={() => void handleQuickSimReward(st.strategy_id, 1)}
-                          className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                          className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300 transition hover:bg-emerald-500/20"
                         >
                           +1 Verify
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleQuickSimReward(st.strategy_id, -1)}
-                          className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-1 font-semibold text-rose-300 hover:bg-rose-500/25"
+                          className="rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-300 transition hover:bg-rose-500/20"
                         >
                           -1
                         </button>
@@ -528,40 +530,40 @@ export default function TabInspection({
                   ))}
                 </div>
                 {feedbackBanner && (
-                  <div className="mt-2.5 rounded border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 font-mono text-[11px] text-cyan-200">
+                  <div className="mt-2.5 rounded border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-mono text-[11px] text-zinc-200">
                     {feedbackBanner}
                   </div>
                 )}
               </div>
 
               {/* Human Final Release Authority */}
-              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                <h4 className="flex items-center gap-1.5 text-sm font-semibold text-slate-100">
-                  <UserCheck className="h-4 w-4 text-emerald-400" />
-                  Human Reviewer Final Release Authority
+              <div className="rounded-xl border border-white/[0.08] bg-[#0b0b0e] p-5">
+                <h4 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
+                  <UserCheck className="h-4 w-4 text-zinc-300" />
+                  Human Reviewer Sign-Off
                 </h4>
-                <p className="mt-1 text-xs text-slate-400">
-                  ScarTrace is an advisory & policy-gating copilot. Final physical lot release requires human sign-off.
+                <p className="mt-1 text-xs text-zinc-500">
+                  Final physical shipment release or quarantine authority remains with an authorized quality engineer.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => void handleHumanDecision("HOLD")}
-                    className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/25"
+                    className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20"
                   >
                     Confirm HOLD
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleHumanDecision("REVIEW")}
-                    className="rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/25"
+                    className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-500/20"
                   >
                     Escalate REVIEW
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleHumanDecision("RELEASE")}
-                    className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
+                    className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/20"
                   >
                     Approve RELEASE
                   </button>
@@ -575,48 +577,51 @@ export default function TabInspection({
             </div>
           </div>
 
-          {/* Live 5-Agent Band AI Room Mesh Trace */}
-          <div className="rounded-xl border border-violet-500/30 bg-slate-900/70 p-4">
+          {/* 5-Agent Band AI Mesh Trace */}
+          <div className="rounded-xl border border-white/[0.08] bg-[#0b0b0e] p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-                  <Bot className="h-4 w-4 text-violet-400" />
-                  5-Agent Band AI Desktop Collaborative Mesh (Room {comparison.band_trace?.room_id || health?.band.room_id})
+                <h4 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+                  <Bot className="h-4 w-4 text-zinc-300" />
+                  5-Agent Band Collaborative Mesh
                 </h4>
-                <p className="text-xs text-slate-400">
-                  5 separately authenticated Band agents passing structured JSON handoffs via explicit @mentions.
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  Structured JSON handoffs across authenticated Band agents in room{" "}
+                  <span className="font-mono text-zinc-400">
+                    {comparison.band_trace?.room_id || health?.band.room_id}
+                  </span>
                 </p>
               </div>
               <span
-                className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold ${
+                className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium ${
                   comparison.band_trace?.band_status === "LIVE_SYNCED"
-                    ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                     : comparison.band_trace?.band_status === "BAND_UNAVAILABLE"
-                    ? "border border-rose-500/40 bg-rose-500/15 text-rose-300"
-                    : "border border-violet-500/40 bg-violet-500/15 text-violet-200"
+                    ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                    : "border-white/10 bg-white/[0.04] text-zinc-300"
                 }`}
               >
                 {comparison.band_trace?.band_status || health?.band.status}
               </span>
             </div>
 
-            <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-5">
+            <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-5">
               {(comparison.band_trace?.handoffs || []).map((step) => (
                 <div
                   key={step.step}
-                  className="min-w-0 overflow-hidden rounded-lg border border-slate-800 bg-slate-950/80 p-3 text-xs"
+                  className="min-w-0 overflow-hidden rounded-lg border border-white/[0.07] bg-[#060608] p-3 text-xs transition hover:border-white/15"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="truncate font-semibold text-violet-300">{step.agent}</span>
-                    <span className="shrink-0 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="truncate font-medium text-zinc-100">{step.agent}</span>
+                    <span className="shrink-0 rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
                       {step.step}/5
                     </span>
                   </div>
-                  <div className="mt-1 truncate font-mono text-[10px] text-cyan-400">{step.state}</div>
-                  <div className="mt-1 break-all text-[11px] text-slate-400" title={step.target_mention}>
+                  <div className="mt-1 truncate font-mono text-[10px] text-zinc-400">{step.state}</div>
+                  <div className="mt-1 break-all text-[10px] text-zinc-500" title={step.target_mention}>
                     → {step.target_mention}
                   </div>
-                  <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap break-all rounded bg-slate-900 p-1.5 font-mono text-[10px] text-slate-300">
+                  <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap break-all rounded border border-white/[0.05] bg-black/50 p-1.5 font-mono text-[10px] text-zinc-400">
                     {JSON.stringify(step.payload, null, 1)}
                   </pre>
                 </div>
