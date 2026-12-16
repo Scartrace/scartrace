@@ -57,6 +57,7 @@ class CompareRequest(BaseModel):
     report_id: str
     trigger_band: bool = False
     inspection_depth: Literal["light", "normal", "deep"] = "normal"
+    extended_screen_status: Literal["PASS", "NOT_PERFORMED", "PENDING", "FAIL"] | None = None
 
 
 class FeedbackRequest(BaseModel):
@@ -106,6 +107,7 @@ def _find_shipment(report_id: str, db_path: str | Path) -> dict[str, Any] | None
 class BandRunRequest(BaseModel):
     report_id: str
     inspection_depth: Literal["light", "normal", "deep"] = "normal"
+    extended_screen_status: Literal["PASS", "NOT_PERFORMED", "PENDING", "FAIL"] | None = None
 
 
 def compute_input_hash(shipment: dict[str, Any]) -> str:
@@ -290,8 +292,10 @@ def run_comparison(
         depth=depth,
     )
 
-    # Deterministic Policy Gate overrides raw LLM verdict if required screen is missing!
-    if policy_gate["gate_verdict"] == "HOLD":
+    # Deterministic Policy Gate overrides raw LLM verdict if required screen is missing or failed!
+    if str(shipment.get("extended_screen_status", "")).upper() == "FAIL":
+        gate_verdict = "HOLD"
+    elif policy_gate["gate_verdict"] == "HOLD":
         gate_verdict = "HOLD"
     elif memory_context.get("status") != "OK" and on_llm["raw_verdict"] == "RELEASE":
         gate_verdict = "REVIEW"
@@ -720,8 +724,11 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         shipment = _find_shipment(req.report_id, settings.scartrace_db_path)
         if shipment is None:
             raise HTTPException(status_code=404, detail=f"Shipment {req.report_id} not found")
+        shipment_copy = dict(shipment)
+        if req.extended_screen_status:
+            shipment_copy["extended_screen_status"] = req.extended_screen_status
         return run_comparison(
-            shipment=shipment,
+            shipment=shipment_copy,
             settings=settings,
             trigger_band=req.trigger_band,
             inspection_depth=req.inspection_depth,
@@ -901,8 +908,11 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
         shipment = _find_shipment(req.report_id, settings.scartrace_db_path)
         if shipment is None:
             raise HTTPException(status_code=404, detail=f"Shipment {req.report_id} not found")
+        shipment_copy = dict(shipment)
+        if req.extended_screen_status:
+            shipment_copy["extended_screen_status"] = req.extended_screen_status
         return run_comparison(
-            shipment=shipment,
+            shipment=shipment_copy,
             settings=settings,
             trigger_band=True,
             inspection_depth=req.inspection_depth,

@@ -664,11 +664,15 @@ export function runCloudComparison(
     : "One or more routine incoming inspection checks failed.";
 
   const incidents = graph?.incidents || [];
-  const extOk = String(shipment.extended_screen_status || "").toUpperCase() === "PASS";
+  const extStatusUpper = String(shipment.extended_screen_status || "").toUpperCase();
+  const extOk = extStatusUpper === "PASS";
   let finalVerdict = "RELEASE";
   let onReason = "Approved for release: no active factory warnings were found, sensor readings stayed within safe limits, and all required safety checks passed.";
 
-  if (gateVerdict === "HOLD" && activePol) {
+  if (extStatusUpper === "FAIL") {
+    finalVerdict = "HOLD";
+    onReason = `Blocked for safety: the extended thermal stress test for Lot ${shipment.lot_id} from ${hopPath.map((h) => h.split(": ")[1] || h).join(" → ")} was marked FAILED.`;
+  } else if (gateVerdict === "HOLD" && activePol) {
     finalVerdict = "HOLD";
     onReason = `Blocked for safety: paperwork lists ${shipment.supplier}, but this lot traces through ${hopPath.map((h) => h.split(": ")[1] || h).join(" → ")}. Rule ${activePol.id} requires ${activePol.required_test.replaceAll("_", " ")}, which is marked ${shipment.extended_screen_status.replaceAll("_", " ").toLowerCase()}.`;
   } else if (incidents.length > 0 && !extOk) {
@@ -792,7 +796,7 @@ export function runCloudComparison(
         handle: "bhargavtanguturi2/policy-gatekeeper",
         target_mention: "@bhargavtanguturi2/quality-reviewer",
         state: gateVerdict,
-        summary: `${activePol ? (missingTests.length ? `Blocked by Rule ${activePol.id}: requires ${activePol.required_test.replaceAll("_", " ")} before release.` : `Rule ${activePol.id} satisfied.`) : "No blocking safety rules apply to this factory line."}${supPol ? ` Old expired Rule ${supPol.id} was ignored.` : ""}`,
+        summary: `${extStatusUpper === "FAIL" ? "Blocked: extended thermal stress test was marked FAILED." : activePol ? (missingTests.length ? `Blocked by Rule ${activePol.id}: requires ${activePol.required_test.replaceAll("_", " ")} before release.` : `Rule ${activePol.id} satisfied.`) : "No blocking safety rules apply to this factory line."}${supPol ? ` Old expired Rule ${supPol.id} was ignored.` : ""}`,
         payload: { gate_verdict: gateVerdict },
         dispatched: triggerBand,
       },

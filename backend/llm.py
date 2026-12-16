@@ -203,6 +203,19 @@ class DualModelEvaluator:
         """Memory-augmented evaluation; scales analytical depth ('light' | 'normal' | 'deep') and forces safe REVIEW on error."""
         memory_unavailable = memory_context.get("status") != "OK"
 
+        ext_failed = str(shipment.get("extended_screen_status", "")).upper() == "FAIL"
+        if ext_failed:
+            return {
+                "raw_verdict": "HOLD",
+                "reason": (
+                    f"Blocked for safety: the extended thermal stress test for Lot {shipment.get('lot_id')} "
+                    f"from {shipment.get('supplier')} was marked FAILED."
+                ),
+                "model_used": "deterministic-safety-gate",
+                "degraded": memory_unavailable,
+                "raw_json": {"mode": "extended_screen_failed", "memory_status": memory_context.get("status")},
+            }
+
         # If Hindsight failed/unavailable, never emit silent RELEASE
         if memory_unavailable and policy_gate["gate_verdict"] != "HOLD":
             return {
@@ -315,10 +328,17 @@ class DualModelEvaluator:
 
         # Clean plain-English synthesis when Groq key is unset or temporarily rate-limited
         incidents = graph_context.get("incidents", [])
-        ext_ok = str(shipment.get("extended_screen_status", "")).upper() == "PASS"
+        ext_status_up = str(shipment.get("extended_screen_status", "")).upper()
+        ext_ok = ext_status_up == "PASS"
         chain = " → ".join(h.split(": ", 1)[1] if ": " in h else h for h in graph_context.get("hop_path", []))
         missing_tests = ", ".join(t.replace("_", " ") for t in policy_gate.get("missing_required_tests", []))
-        if policy_gate["gate_verdict"] == "HOLD":
+        if ext_status_up == "FAIL":
+            verdict = "HOLD"
+            reason = (
+                f"Blocked for safety: the extended thermal stress test for Lot {shipment.get('lot_id')} "
+                f"from {chain or shipment.get('supplier')} was marked FAILED."
+            )
+        elif policy_gate["gate_verdict"] == "HOLD":
             verdict = "HOLD"
             reason = (
                 f"Blocked for safety: although the paperwork shows {shipment['supplier']}, the parts trace back through {chain}. "

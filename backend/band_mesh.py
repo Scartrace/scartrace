@@ -250,7 +250,9 @@ class BandMeshOrchestrator:
                 "state": "POLICY_GATED",
                 "summary": (
                     (
-                        f"Blocked by Rule {active_pol.get('id')}: requires {', '.join(missing_list)} before release."
+                        "Blocked: extended thermal stress test was marked FAILED."
+                        if str(shipment.get("extended_screen_status", "")).upper() == "FAIL"
+                        else f"Blocked by Rule {active_pol.get('id')}: requires {', '.join(missing_list)} before release."
                         if missing_list and active_pol
                         else (
                             f"Rule {active_pol.get('id')} satisfied."

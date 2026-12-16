@@ -198,3 +198,31 @@ def test_rejects_non_shipment_unrelated_uploads(tmp_path: Path) -> None:
         assert good_pdf.status_code == 200
         assert good_pdf.json()["on_result"]["gate_verdict"] in ("RELEASE", "REVIEW")
         assert "SiliconMint" in good_pdf.json()["shipment"]["supplier"]
+
+
+def test_extended_screen_override_updates_compare_and_band(tmp_path: Path) -> None:
+    with _make_client(tmp_path) as client:
+        # Marking FAIL on an otherwise clean lot enforces HOLD in both /compare and /band/run
+        fail_res = client.post(
+            "/compare",
+            json={"report_id": "RPT-025", "trigger_band": False, "extended_screen_status": "FAIL"},
+        )
+        assert fail_res.status_code == 200
+        assert fail_res.json()["on_result"]["gate_verdict"] == "HOLD"
+        assert "FAILED" in fail_res.json()["on_result"]["reason"]
+
+        # Marking PASS clears missing required test on RPT-001
+        pass_res = client.post(
+            "/compare",
+            json={"report_id": "RPT-001", "trigger_band": False, "extended_screen_status": "PASS"},
+        )
+        assert pass_res.status_code == 200
+        assert pass_res.json()["shipment"]["extended_screen_status"] == "PASS"
+        assert pass_res.json()["on_result"]["missing_required_tests"] == []
+
+        band_fail = client.post(
+            "/band/run",
+            json={"report_id": "RPT-025", "inspection_depth": "normal", "extended_screen_status": "FAIL"},
+        )
+        assert band_fail.status_code == 200
+        assert band_fail.json()["on_result"]["gate_verdict"] == "HOLD"

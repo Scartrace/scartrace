@@ -81,11 +81,21 @@ export const api = {
         source_url?: string;
       };
     }>("/shipments"),
-  compareLot: (report_id: string, trigger_band = false, inspection_depth: InspectionDepth = "normal") =>
+  compareLot: (
+    report_id: string,
+    trigger_band = false,
+    inspection_depth: InspectionDepth = "normal",
+    extended_screen_status?: string
+  ) =>
     fetchWithCloudFallback<ComparisonResponse>("/compare", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ report_id, trigger_band, inspection_depth }),
+      body: JSON.stringify({
+        report_id,
+        trigger_band,
+        inspection_depth,
+        ...(extended_screen_status ? { extended_screen_status } : {}),
+      }),
     }),
   ingestDoc: async (
     file: File,
@@ -176,10 +186,18 @@ export const api = {
         body: JSON.stringify({ verdict, reviewer, notes: "Submitted from ScarTrace UI" }),
       }
     ),
-  runBandMesh: (report_id: string, inspection_depth: InspectionDepth = "normal") =>
+  runBandMesh: (
+    report_id: string,
+    inspection_depth: InspectionDepth = "normal",
+    extended_screen_status?: string
+  ) =>
     fetchWithCloudFallback<ComparisonResponse>("/band/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ report_id, inspection_depth }),
+      body: JSON.stringify({
+        report_id,
+        inspection_depth,
+        ...(extended_screen_status ? { extended_screen_status } : {}),
+      }),
     }),
 };

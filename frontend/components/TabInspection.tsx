@@ -29,7 +29,12 @@ interface Props {
   onChangeDepth: (depth: InspectionDepth) => Promise<void> | void;
   comparison: ComparisonResponse | null;
   loading: boolean;
-  onRunCompare: (reportId: string, triggerBand?: boolean, depthOverride?: InspectionDepth) => Promise<void>;
+  onRunCompare: (
+    reportId: string,
+    triggerBand?: boolean,
+    depthOverride?: InspectionDepth,
+    extendedScreenOverride?: string
+  ) => Promise<void>;
   onComparisonUpdate: (res: ComparisonResponse) => void;
   health: HealthStatus | null;
   onOpenSupplierTab: (supplier: string) => void;
@@ -93,6 +98,7 @@ export default function TabInspection({
   const [error, setError] = useState<string | null>(null);
   const [humanSignoff, setHumanSignoff] = useState<string | null>(null);
   const [chosenDecision, setChosenDecision] = useState<"RELEASE" | "HOLD" | "REVIEW" | null>(null);
+  const [signoffGateWarning, setSignoffGateWarning] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [bandRunning, setBandRunning] = useState(false);
   const [activeAgentIdx, setActiveAgentIdx] = useState(5);
@@ -166,6 +172,7 @@ export default function TabInspection({
     setError(null);
     setHumanSignoff(null);
     setChosenDecision(null);
+    setSignoffGateWarning(false);
     setVisibleStage(1);
     await transitionWithWave(2, `Scanning ${file.name} • matching historical evidence`, async () => {
       try {
@@ -187,6 +194,7 @@ export default function TabInspection({
     onSelectReportId(reportId);
     setHumanSignoff(null);
     setChosenDecision(null);
+    setSignoffGateWarning(false);
     setVisibleStage(1);
     await transitionWithWave(2, label, async () => {
       await onRunCompare(reportId, false);
@@ -213,6 +221,16 @@ export default function TabInspection({
 
   const handleBandRun = async () => {
     if (!activeShipment) return;
+    if (!chosenDecision) {
+      setSignoffGateWarning(true);
+      if (visibleStage < 3) {
+        await transitionWithWave(3, "Preparing final human sign-off");
+      } else {
+        scrollIntoCenterOrStart("stage3", "center");
+      }
+      return;
+    }
+    setSignoffGateWarning(false);
     const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const stepMs = reduced ? 0 : 650;
 
@@ -223,7 +241,11 @@ export default function TabInspection({
     setRevealNonce((n) => n + 1);
     scrollIntoCenterOrStart("agentPanel", "start");
 
-    const apiPromise = api.runBandMesh(activeShipment.report_id, inspectionDepth);
+    const apiPromise = api.runBandMesh(
+      activeShipment.report_id,
+      inspectionDepth,
+      activeShipment.extended_screen_status
+    );
     const sequencePromise = (async () => {
       for (let i = 0; i < 5; i++) {
         setActiveAgentIdx(i);
@@ -246,9 +268,28 @@ export default function TabInspection({
     }
   };
 
+  const handleExtendedScreenUpdate = async (nextStatus: "NOT_PERFORMED" | "PASS" | "FAIL") => {
+    if (!comparison) return;
+    setError(null);
+    setHumanSignoff(null);
+    setChosenDecision(null);
+    setSignoffGateWarning(false);
+    const label =
+      nextStatus === "PASS"
+        ? "Recording extended stress test PASS • recalculating verdict"
+        : nextStatus === "FAIL"
+        ? "Recording extended stress test FAIL • updating safety gate"
+        : "Resetting extended stress test status • recalculating verdict";
+    await transitionWithWave(2, label, async () => {
+      await onRunCompare(comparison.shipment.report_id, false, inspectionDepth, nextStatus);
+      return true;
+    });
+  };
+
   const handleHumanDecision = async (verdict: "RELEASE" | "HOLD" | "REVIEW") => {
     if (!comparison) return;
     setChosenDecision(verdict);
+    setSignoffGateWarning(false);
     try {
       const res = await api.submitHumanReview(comparison.on_result.decision_id, verdict, "Quality Lead");
       setHumanSignoff(`Saved final call: ${res.human_verdict}`);
@@ -500,7 +541,7 @@ export default function TabInspection({
               </span>
               <span className="font-mono text-[11px] text-zinc-400">Lot {activeShipment.lot_id}</span>
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
                 <span className="text-[11px] text-zinc-500">Supplier</span>
                 <div className="font-semibold text-white">{activeShipment.supplier}</div>
@@ -515,16 +556,6 @@ export default function TabInspection({
                 <span className="text-[11px] text-zinc-500">Lot Value</span>
                 <div className="font-semibold text-white">
                   ₹{(activeShipment.total_inr / 100000).toFixed(1)}L
-                </div>
-              </div>
-              <div>
-                <span className="text-[11px] text-zinc-500">Extended Heat Test</span>
-                <div
-                  className={`font-semibold ${
-                    activeShipment.extended_screen_status === "PASS" ? "text-[#aef6cf]" : "text-amber-300"
-                  }`}
-                >
-                  {activeShipment.extended_screen_status.replaceAll("_", " ")}
                 </div>
               </div>
             </div>
@@ -734,35 +765,77 @@ export default function TabInspection({
             </div>
 
             <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-              {/* 1. Missing Safety Rule / Extended Test */}
-              {(activePol || comparison.on_result.missing_required_tests.length > 0) && (
-                <div className="rounded-xl border border-white/10 bg-black/45 p-4 text-xs">
-                  <div className="font-semibold text-amber-300">
-                    Safety Rule &amp; Test Requirements
-                  </div>
-                  {activePol && (
-                    <p className="mt-1.5 text-zinc-200">
-                      <strong>Rule {activePol.id}</strong> ({activePol.title}) applies to{" "}
-                      <strong>{activePol.site} ({activePol.line})</strong>, approved by {activePol.approved_by}.
-                    </p>
-                  )}
-                  <p className="mt-1.5 text-zinc-300">
-                    Required test:{" "}
-                    <strong className="text-white">
-                      {(comparison.on_result.missing_required_tests[0] || activePol?.required_test || "extended stress screen").replaceAll("_", " ")}
-                    </strong>{" "}
-                    — current shipment document shows{" "}
-                    <strong className={comparison.shipment.extended_screen_status === "PASS" ? "text-[#aef6cf]" : "text-rose-300"}>
-                      {comparison.shipment.extended_screen_status.replaceAll("_", " ")}
-                    </strong>.
-                  </p>
-                  {supPol && (
-                    <p className="mt-1.5 text-[11px] text-zinc-400">
-                      Note: Prior waiver/rule <span className="line-through">{supPol.id}</span> is expired/replaced and cannot waive this check.
-                    </p>
-                  )}
+              {/* 1. Extended Stress Test & Safety Rule Requirements */}
+              <div className="rounded-xl border border-white/10 bg-black/45 p-4 text-xs">
+                <div className="font-semibold text-amber-300">
+                  Extended Stress Test &amp; Safety Rules
                 </div>
-              )}
+                {activePol ? (
+                  <p className="mt-1.5 text-zinc-200">
+                    <strong>Rule {activePol.id}</strong> ({activePol.title}) applies to{" "}
+                    <strong>{activePol.site} ({activePol.line})</strong>, approved by {activePol.approved_by}.
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-zinc-300">
+                    Record or update extended burn-in / stress screening results for Lot{" "}
+                    <strong className="text-white">{comparison.shipment.lot_id}</strong> below.
+                  </p>
+                )}
+                <p className="mt-1.5 text-zinc-300">
+                  Target test:{" "}
+                  <strong className="text-white">
+                    {(comparison.on_result.missing_required_tests[0] || activePol?.required_test || "extended thermal stress screen").replaceAll("_", " ")}
+                  </strong>{" "}
+                  — current status:{" "}
+                  <strong
+                    className={
+                      comparison.shipment.extended_screen_status === "PASS"
+                        ? "text-[#aef6cf]"
+                        : comparison.shipment.extended_screen_status === "FAIL"
+                        ? "text-rose-300"
+                        : "text-amber-300"
+                    }
+                  >
+                    {comparison.shipment.extended_screen_status.replaceAll("_", " ")}
+                  </strong>
+                  .
+                </p>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { status: "NOT_PERFORMED", label: "Not Performed" },
+                      { status: "PASS", label: "Run & Mark PASSED" },
+                      { status: "FAIL", label: "Mark FAILED" },
+                    ] as const
+                  ).map((item) => {
+                    const isCur = comparison.shipment.extended_screen_status.toUpperCase() === item.status;
+                    return (
+                      <button
+                        key={item.status}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => void handleExtendedScreenUpdate(item.status)}
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                          isCur
+                            ? item.status === "PASS"
+                              ? "border-[#aef6cf] bg-[#aef6cf]/20 text-[#aef6cf]"
+                              : item.status === "FAIL"
+                              ? "border-rose-400 bg-rose-500/20 text-rose-200"
+                              : "border-amber-400 bg-amber-500/15 text-amber-200"
+                            : "border-white/15 bg-white/[0.04] text-zinc-300 hover:border-white/40 hover:text-white"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {supPol && (
+                  <p className="mt-2 text-[11px] text-zinc-400">
+                    Note: Prior waiver/rule <span className="line-through">{supPol.id}</span> is expired/replaced and cannot waive this check.
+                  </p>
+                )}
+              </div>
 
               {/* 2. Past Failure History (SCARs) with Dates, Failed Tests, and Cost */}
               <div className="rounded-xl border border-white/10 bg-black/45 p-4 text-xs">
@@ -921,13 +994,19 @@ export default function TabInspection({
           </h2>
 
           <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-2">
-            <div>
+            <div
+              className={`rounded-xl p-1 transition ${
+                signoffGateWarning && !chosenDecision
+                  ? "ring-2 ring-amber-400/75 bg-amber-500/[0.06] p-3"
+                  : ""
+              }`}
+            >
               <div className="flex items-center gap-2 text-xs font-semibold text-zinc-300">
                 <UserCheck className="h-4 w-4 text-[#aef6cf]" />
                 Final Human Sign-Off
               </div>
               <p className="mt-1 text-xs text-zinc-400">
-                You always have the final call on whether this shipment enters inventory.
+                Complete your final call first to unlock the 5-Agent Band Check.
               </p>
               <div className="mt-3.5 flex flex-wrap gap-2">
                 {(
@@ -964,12 +1043,28 @@ export default function TabInspection({
                   type="button"
                   disabled={bandRunning}
                   onClick={() => void handleBandRun()}
-                  className="agent-cta inline-flex items-center gap-2 rounded-[9px] px-4 py-2.5 text-xs"
+                  className={
+                    chosenDecision
+                      ? "agent-cta inline-flex items-center gap-2 rounded-[9px] px-4 py-2.5 text-xs"
+                      : "inline-flex items-center gap-2 rounded-[9px] border border-white/15 bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-zinc-400 transition hover:border-amber-400/50 hover:text-amber-200"
+                  }
                 >
                   <Bot className="h-3.5 w-3.5" />
-                  {bandRunning ? "Sending to 5 Agents..." : "Run 5-Agent Band Check"}
+                  {bandRunning
+                    ? "Sending to 5 Agents..."
+                    : chosenDecision
+                    ? "Run 5-Agent Band Check"
+                    : "Run 5-Agent Band Check (Sign-Off First)"}
                 </button>
               </div>
+              {signoffGateWarning && !chosenDecision && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-amber-400/45 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+                >
+                  <strong>Complete Final Human Sign-Off first:</strong> choose Confirm Hold, Send to Review, or Approve Release on the left before running the 5-agent check.
+                </div>
+              )}
               <p className="text-xs text-zinc-400">
                 Was this check helpful?{" "}
                 <button

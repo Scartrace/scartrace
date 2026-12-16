@@ -24,12 +24,13 @@ export default function HomePage() {
   const runCompare = async (
     reportId: string,
     triggerBand = false,
-    depthOverride?: InspectionDepth
+    depthOverride?: InspectionDepth,
+    extendedScreenOverride?: string
   ) => {
     const depth = depthOverride || inspectionDepth;
     setLoading(true);
     try {
-      const res = await api.compareLot(reportId, triggerBand, depth);
+      const res = await api.compareLot(reportId, triggerBand, depth, extendedScreenOverride);
       setComparison(res);
       setSelectedReportId(res.shipment.report_id);
       setSupplierFocus(res.shipment.supplier);
@@ -147,7 +148,7 @@ export default function HomePage() {
               onChangeDepth={(d) => {
                 setInspectionDepth(d);
                 if (comparison && selectedReportId) {
-                  return runCompare(selectedReportId, false, d);
+                  return runCompare(selectedReportId, false, d, comparison.shipment.extended_screen_status);
                 }
                 return Promise.resolve();
               }}
