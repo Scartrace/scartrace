@@ -444,25 +444,23 @@ export default function TabInspection({
               </span>
             </div>
 
-            <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-1">
-              {handoffs.map((step, i) => {
+            <div className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+              {handoffs.map((step) => {
                 const active = step.step === activeAgentStep;
                 return (
-                  <React.Fragment key={step.step}>
-                    <button
-                      type="button"
-                      onClick={() => setActiveAgentStep(step.step)}
-                      className={`shrink-0 rounded-lg border px-2.5 py-2 text-left transition ${
-                        active
-                          ? "border-white/30 bg-white/[0.08] text-white"
-                          : "border-white/[0.07] bg-[#040406] text-zinc-400 hover:border-white/15"
-                      }`}
-                    >
-                      <div className="text-[11px] font-medium">{step.agent}</div>
-                      <div className="mt-0.5 font-mono text-[9px] text-zinc-500">{step.state}</div>
-                    </button>
-                    {i < handoffs.length - 1 && <span className="text-xs text-zinc-600">→</span>}
-                  </React.Fragment>
+                  <button
+                    key={step.step}
+                    type="button"
+                    onClick={() => setActiveAgentStep(step.step)}
+                    className={`min-w-0 rounded-lg border px-2 py-2 text-left transition ${
+                      active
+                        ? "border-white/30 bg-white/[0.08] text-white"
+                        : "border-white/[0.07] bg-[#040406] text-zinc-400 hover:border-white/15"
+                    }`}
+                  >
+                    <div className="truncate text-[10px] font-medium">{step.agent}</div>
+                    <div className="mt-0.5 truncate font-mono text-[9px] text-zinc-500">{step.state}</div>
+                  </button>
                 );
               })}
             </div>

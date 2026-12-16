@@ -89,11 +89,11 @@ export default function SecomDriftChart({
             y1={thresholdY}
             x2={chartW}
             y2={thresholdY}
-            stroke="rgba(255,255,255,0.16)"
+            stroke="rgba(255,255,255,0.14)"
             strokeDasharray="3 3"
           />
-          <text x={chartW - 2} y={thresholdY - 4} textAnchor="end" fill="#71717a" fontSize="9" fontFamily="monospace">
-            |Z| = 2.0 threshold
+          <text x={4} y={10} textAnchor="start" fill="#71717a" fontSize="9" fontFamily="monospace">
+            --- |Z| = 2.0σ threshold
           </text>
 
           {bars.map((bar, idx) => {

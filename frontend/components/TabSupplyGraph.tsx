@@ -104,7 +104,7 @@ export default function TabSupplyGraph({ initialSupplier, shipments }: Props) {
               <span>Hop 2 • Subcontractor</span>
               <span>Hop 3 • SCARs & Policies</span>
             </div>
-            <svg viewBox={`0 0 900 ${layout.svgH}`} className="min-w-[720px] w-full">
+            <svg viewBox={`0 0 920 ${layout.svgH}`} className="min-w-[740px] w-full">
               {/* Subtle vertical lane guides */}
               {[105, 320, 540, 770].map((x) => (
                 <line
