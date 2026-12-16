@@ -154,7 +154,7 @@ export default function TabInspection({
 
   return (
     <div className="space-y-6">
-      {/* STEP 1: Choose a Shipment or Upload a File + Inspection Depth */}
+      {/* STEP 1: Automated File Upload & Auto-Detection (Zero Manual Dropdown) */}
       <section
         onDragOver={(e) => {
           e.preventDefault();
@@ -174,7 +174,10 @@ export default function TabInspection({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Step 1</span>
-            <h2 className="text-base font-semibold text-white">Choose a Shipment or Upload a Document</h2>
+            <h2 className="text-base font-semibold text-white">Upload Shipment Document (Auto-Detected)</h2>
+            <p className="mt-0.5 text-xs text-zinc-400">
+              Drop or upload any PDF or CSV—ScarTrace automatically reads the lot, supplier, parts, and sensors without manual selection.
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -185,9 +188,9 @@ export default function TabInspection({
                 setHumanSignoff(null);
                 void onRunCompare("RPT-001", false);
               }}
-              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.09]"
+              className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-zinc-300 transition hover:bg-white/[0.08] hover:text-white"
             >
-              Try Risky Shipment (KP-261218-L3)
+              Sample: Risky Lot
             </button>
             <button
               type="button"
@@ -197,48 +200,33 @@ export default function TabInspection({
                 setHumanSignoff(null);
                 void onRunCompare("RPT-025", false);
               }}
-              className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.09]"
+              className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-zinc-300 transition hover:bg-white/[0.08] hover:text-white"
             >
-              Try Safe Shipment (SM-261218-09)
+              Sample: Safe Lot
             </button>
           </div>
         </div>
 
-        {/* Upload + Auto-Selected Shipment Dropdown */}
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <select
-            value={selectedReportId}
-            onChange={(e) => {
-              setUploadedFileName(null);
-              onSelectReportId(e.target.value);
-              setHumanSignoff(null);
-              void onRunCompare(e.target.value, false);
-            }}
-            className="flex-1 rounded-xl border border-white/10 bg-[#050507] px-3.5 py-2.5 text-sm text-zinc-100 focus:border-white/30 focus:outline-none"
-          >
-            {shipments.map((s) => (
-              <option key={s.report_id} value={s.report_id}>
-                {s.lot_id} — {s.supplier} ({s.part}, {s.qty.toLocaleString()} units, ₹
-                {(s.total_inr / 100000).toFixed(1)}L)
-              </option>
-            ))}
-          </select>
-
-          <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-white">
+        {/* Clean Drag-and-Drop Zone + Upload Button */}
+        <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/[0.16] bg-[#050507] px-6 py-6 text-center transition hover:border-white/35 hover:bg-white/[0.02]">
+          <div className="flex items-center gap-2 rounded-xl bg-zinc-100 px-4 py-2 text-sm font-semibold text-zinc-950">
             <FileUp className="h-4 w-4" />
-            {uploading ? "Reading file..." : "Upload PDF / CSV"}
-            <input
-              type="file"
-              accept=".pdf,.csv,.txt"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void handleFile(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        </div>
+            {uploading ? "Reading & Auto-Detecting..." : "Upload PDF / CSV File"}
+          </div>
+          <span className="text-xs text-zinc-500">
+            or drag &amp; drop a file here • Lot, supplier, quantity &amp; sensor data are detected automatically
+          </span>
+          <input
+            type="file"
+            accept=".pdf,.csv,.txt"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleFile(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
 
         {/* Inspection Depth Selector: Lightly / Normally / Deeply */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#050507] px-4 py-3">
@@ -267,23 +255,46 @@ export default function TabInspection({
           </div>
         </div>
 
-        {uploadedFileName && (
-          <div className="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
-            Auto-selected shipment <strong>{activeShipment?.lot_id}</strong> from uploaded file{" "}
-            <span className="font-mono">{uploadedFileName}</span>.
-          </div>
-        )}
-
+        {/* Auto-Detected Shipment Card */}
         {activeShipment && (
-          <p className="mt-3 text-xs text-zinc-400">
-            Selected: <strong className="text-zinc-200">{activeShipment.qty.toLocaleString()}× {activeShipment.part}</strong>{" "}
-            worth <strong className="text-zinc-200">₹{(activeShipment.total_inr / 100000).toFixed(1)}L</strong> from{" "}
-            <strong className="text-zinc-200">{activeShipment.supplier}</strong> • Routine factory tests:{" "}
-            <span className="text-emerald-300">Passed</span> • Extended stress screen:{" "}
-            <span className={activeShipment.extended_screen_status === "PASS" ? "text-emerald-300" : "text-amber-300"}>
-              {activeShipment.extended_screen_status.replaceAll("_", " ")}
-            </span>
-          </p>
+          <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#050507] p-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-emerald-300">
+                {uploadedFileName
+                  ? `Auto-detected from ${uploadedFileName}`
+                  : `Active Sample: ${activeShipment.lot_id}`}
+              </span>
+              <span className="font-mono text-[11px] text-zinc-500">Lot {activeShipment.lot_id}</span>
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div>
+                <span className="text-[11px] text-zinc-500">Supplier</span>
+                <div className="font-semibold text-zinc-100">{activeShipment.supplier}</div>
+              </div>
+              <div>
+                <span className="text-[11px] text-zinc-500">Part &amp; Quantity</span>
+                <div className="font-semibold text-zinc-100">
+                  {activeShipment.qty.toLocaleString()}× {activeShipment.part_family}
+                </div>
+              </div>
+              <div>
+                <span className="text-[11px] text-zinc-500">Lot Value</span>
+                <div className="font-semibold text-zinc-100">
+                  ₹{(activeShipment.total_inr / 100000).toFixed(1)}L
+                </div>
+              </div>
+              <div>
+                <span className="text-[11px] text-zinc-500">Stress Screen</span>
+                <div
+                  className={`font-semibold ${
+                    activeShipment.extended_screen_status === "PASS" ? "text-emerald-300" : "text-amber-300"
+                  }`}
+                >
+                  {activeShipment.extended_screen_status.replaceAll("_", " ")}
+                </div>
+              </div>
+            </div>
+          </div>
         )}
       </section>
 

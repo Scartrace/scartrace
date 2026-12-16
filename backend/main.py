@@ -397,40 +397,70 @@ def _extract_coc_from_upload(filename: str, raw_bytes: bytes) -> tuple[dict[str,
 
     sanitized_text, redactions = sanitize_for_memory(text)
 
-    def grab(label: str, default: str) -> str:
-        m = re.search(rf"(?im)^{re.escape(label)}\s*:\s*(.+)$", text)
-        return m.group(1).strip() if m else default
+    def grab(patterns: list[str], default: str) -> str:
+        for pat in patterns:
+            m = re.search(rf"(?im)^(?:{pat})\s*[:\-]\s*(.+)$", text)
+            if m:
+                return m.group(1).strip()
+        return default
+
+    corpus = load_synthetic_corpus()
+    batch_row_count = 1
 
     if lower.endswith(".csv"):
         rows = list(csv.DictReader(io.StringIO(text)))
+        batch_row_count = max(1, len(rows))
         row0 = {k.strip().lower(): (v or "").strip() for k, v in rows[0].items()} if rows else {}
-        lot_id = row0.get("lot_id") or f"CSV-{uuid.uuid4().hex[:6].upper()}"
-        supplier = row0.get("supplier") or "Kestrel"
-        part = row0.get("part") or "Power MOSFET 600V"
-        part_family = row0.get("part_family") or "MOSFET"
-        qty = int(float(row0.get("qty") or 12000))
-        unit_inr = int(float(row0.get("unit_inr") or 200))
-        ext_status = row0.get("extended_screen_status") or "NOT_PERFORMED"
-        secom_ref_id = row0.get("secom_ref_id") or "SECOM-1567"
+
+        def pick(keys: list[str], default: str) -> str:
+            for k in keys:
+                if row0.get(k):
+                    return row0[k]
+            return default
+
+        lot_id = pick(["lot_id", "batch_id", "lot", "batch"], f"CSV-{uuid.uuid4().hex[:6].upper()}")
+        supplier = pick(["supplier", "vendor", "manufacturer"], "Unknown Supplier")
+        part = pick(["part", "component", "product", "part_name"], "Power MOSFET 600V")
+        part_family = pick(["part_family", "family", "category"], "MOSFET")
+        qty = int(float(re.sub(r"[^\d.]", "", pick(["qty", "quantity"], "12000")) or 12000))
+        unit_inr = int(float(re.sub(r"[^\d.]", "", pick(["unit_inr", "unit_price", "price"], "200")) or 200))
+        ext_status = pick(["extended_screen_status", "extended_screen"], "NOT_PERFORMED")
+        secom_ref_id = pick(["secom_ref_id", "secom_id"], "SECOM-1567")
+        report_id_from_doc = pick(["report_id"], "")
     else:
-        lot_id = grab("Lot ID", f"PDF-{uuid.uuid4().hex[:6].upper()}")
-        supplier = grab("Supplier", "Kestrel")
-        part = grab("Part", "Power MOSFET 600V 40A")
-        part_family = grab("Part Family", "MOSFET")
-        qty_raw = re.sub(r"[^\d]", "", grab("Quantity", "12000")) or "12000"
+        lot_id = grab(["Lot ID", "Batch ID", "Lot No", "Lot"], f"PDF-{uuid.uuid4().hex[:6].upper()}")
+        # Detect supplier by explicit label or by matching known aliases/names anywhere in PDF text
+        supplier = grab(["Supplier", "Vendor", "Manufacturer", "Distributor"], "")
+        if not supplier:
+            text_low = text.lower()
+            for sup in corpus["suppliers"]:
+                for cand in [sup["name"], *sup.get("aliases", [])]:
+                    if cand.lower() in text_low:
+                        supplier = cand
+                        break
+                if supplier:
+                    break
+        supplier = supplier or "Unknown Supplier"
+        part = grab(["Part", "Component", "Product", "Device"], "Power MOSFET 600V 40A")
+        part_family = grab(["Part Family", "Family", "Category"], "MOSFET")
+        qty_raw = re.sub(r"[^\d]", "", grab(["Quantity", "Qty", "Units"], "12000")) or "12000"
         qty = int(qty_raw)
-        unit_raw = re.sub(r"[^\d]", "", grab("Unit Price INR", "200")) or "200"
+        unit_raw = re.sub(r"[^\d]", "", grab(["Unit Price INR", "Unit Price", "Price"], "200")) or "200"
         unit_inr = int(unit_raw)
-        ext_status = grab("Extended Screen Status", "NOT_PERFORMED")
-        secom_ref_id = grab("SECOM Reference ID", "SECOM-1567")
+        ext_status = grab(["Extended Screen Status", "Extended Screen", "Stress Screen"], "NOT_PERFORMED")
+        secom_ref_id = grab(["SECOM Reference ID", "SECOM Ref", "Wafer Ref"], "SECOM-1567")
+        report_id_from_doc = grab(["Report ID", "Document ID"], "")
 
     # Match known shipment report_id if the uploaded file shares a lot_id
-    corpus = load_synthetic_corpus()
     matched_known = next(
         (s for s in corpus["shipments"] if s["lot_id"].lower() == lot_id.lower()),
         None,
     )
-    resolved_report_id = matched_known["report_id"] if matched_known else grab("Report ID", f"DOC-{uuid.uuid4().hex[:6].upper()}")
+    resolved_report_id = (
+        matched_known["report_id"]
+        if matched_known
+        else (report_id_from_doc or f"DOC-{uuid.uuid4().hex[:6].upper()}")
+    )
 
     shipment = {
         "report_id": resolved_report_id,
@@ -442,11 +472,12 @@ def _extract_coc_from_upload(filename: str, raw_bytes: bytes) -> tuple[dict[str,
         "unit_inr": unit_inr,
         "total_inr": qty * unit_inr,
         "secom_ref_id": secom_ref_id,
+        "batch_row_count": batch_row_count,
         "routine_tests": {
-            "visual_inspection": grab("Visual Inspection", "PASS"),
-            "electrical_continuity": grab("Electrical Continuity", "PASS"),
-            "dimensional_check": grab("Dimensional Check", "PASS"),
-            "solderability": grab("Solderability", "PASS"),
+            "visual_inspection": grab(["Visual Inspection", "Visual"], "PASS"),
+            "electrical_continuity": grab(["Electrical Continuity", "Electrical"], "PASS"),
+            "dimensional_check": grab(["Dimensional Check", "Dimensional"], "PASS"),
+            "solderability": grab(["Solderability"], "PASS"),
         },
         "extended_screen_status": ext_status,
         "scenario_type": "uploaded_coc",
