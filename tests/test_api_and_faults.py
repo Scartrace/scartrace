@@ -116,3 +116,40 @@ def test_25_case_benchmark_passes_100_percent() -> None:
     assert report["total_cases"] == 25
     assert report["exact_matches"] == 25
     assert report["negative_controls_passed"] == 5
+
+
+def test_inspection_depth_modes_and_upload_auto_lookup(tmp_path: Path) -> None:
+    pdf_ms = Path(__file__).resolve().parent.parent / "test_samples" / "CoC_MS-261218-02.pdf"
+    csv_drift = Path(__file__).resolve().parent.parent / "test_samples" / "secom_high_drift_trap.csv"
+    with _make_client(tmp_path) as client:
+        # Lightly vs Deeply mode
+        res_light = client.post("/compare", json={"report_id": "RPT-001", "inspection_depth": "light"}).json()
+        assert res_light["inspection_depth"] == "light"
+        assert res_light["on_result"]["deep_findings"] is None
+
+        res_deep = client.post("/compare", json={"report_id": "RPT-001", "inspection_depth": "deep"}).json()
+        assert res_deep["inspection_depth"] == "deep"
+        assert res_deep["on_result"]["deep_findings"]["total_historical_exposure_inr"] > 0
+
+        # Known CoC PDF matches existing RPT-002 automatically
+        with pdf_ms.open("rb") as fh:
+            up_pdf = client.post(
+                "/ingest-doc",
+                files={"file": ("CoC_MS-261218-02.pdf", fh, "application/pdf")},
+                data={"trigger_band": "false", "inspection_depth": "normal"},
+            )
+        assert up_pdf.status_code == 200
+        assert up_pdf.json()["shipment"]["report_id"] == "RPT-002"
+
+        # Brand-new uploaded CSV can be re-compared afterward by its generated report_id
+        with csv_drift.open("rb") as fh:
+            up_csv = client.post(
+                "/ingest-doc",
+                files={"file": ("secom_high_drift_trap.csv", fh, "text/csv")},
+                data={"trigger_band": "false", "inspection_depth": "deep"},
+            )
+        assert up_csv.status_code == 200
+        new_id = up_csv.json()["shipment"]["report_id"]
+        recheck = client.post("/compare", json={"report_id": new_id, "inspection_depth": "light"})
+        assert recheck.status_code == 200
+        assert recheck.json()["shipment"]["lot_id"] == "KP-CSV-DRIFT-01"

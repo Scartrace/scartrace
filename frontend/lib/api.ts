@@ -3,6 +3,7 @@ import type {
   ComparisonResponse,
   GraphResponse,
   HealthStatus,
+  InspectionDepth,
   KnowledgePage,
   PolicyRecord,
   Shipment,
@@ -42,16 +43,21 @@ export const api = {
         source_url?: string;
       };
     }>("/shipments"),
-  compareLot: (report_id: string, trigger_band = false) =>
+  compareLot: (report_id: string, trigger_band = false, inspection_depth: InspectionDepth = "normal") =>
     requestJson<ComparisonResponse>("/compare", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ report_id, trigger_band }),
+      body: JSON.stringify({ report_id, trigger_band, inspection_depth }),
     }),
-  ingestDoc: async (file: File, trigger_band = true): Promise<ComparisonResponse> => {
+  ingestDoc: async (
+    file: File,
+    trigger_band = false,
+    inspection_depth: InspectionDepth = "normal"
+  ): Promise<ComparisonResponse> => {
     const form = new FormData();
     form.append("file", file);
     form.append("trigger_band", String(trigger_band));
+    form.append("inspection_depth", inspection_depth);
     const res = await fetch(`${API_BASE}/ingest-doc`, {
       method: "POST",
       body: form,
@@ -124,10 +130,10 @@ export const api = {
         body: JSON.stringify({ verdict, reviewer }),
       }
     ),
-  runBandMesh: (report_id: string) =>
+  runBandMesh: (report_id: string, inspection_depth: InspectionDepth = "normal") =>
     requestJson<ComparisonResponse>("/band/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ report_id }),
+      body: JSON.stringify({ report_id, inspection_depth }),
     }),
 };

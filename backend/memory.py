@@ -382,8 +382,9 @@ class HindsightMemoryEngine:
         supplier_name: str,
         part_family: str,
         lot_id: str,
+        depth: str = "normal",
     ) -> dict[str, Any]:
-        """Execute real Hindsight recall() + reflect() for Memory ON inspection. Never fakes hits on error."""
+        """Execute real Hindsight recall() + reflect() scaled by inspection depth ('light' | 'normal' | 'deep')."""
         query = (
             f"Resolve distributor or supplier '{supplier_name}' for {part_family} lot {lot_id}: "
             f"parent holding company, subcontractor site and production line, historical SCAR incidents, "
@@ -396,15 +397,21 @@ class HindsightMemoryEngine:
                 "reflection": None,
                 "error": "HINDSIGHT_API_KEY not configured — Memory ON degraded to safe REVIEW.",
             }
+
+        recall_budget = "low" if depth == "light" else ("high" if depth == "deep" else "mid")
+        max_tokens = 768 if depth == "light" else (4096 if depth == "deep" else 2048)
+        mem_limit = 3 if depth == "light" else (12 if depth == "deep" else 6)
+
         try:
             client = self._client()
             recall_resp = self._run_with_timeout(
                 client.recall,
                 bank_id=self.settings.hindsight_bank_id,
                 query=query,
-                budget="mid",
+                budget=recall_budget,
                 include_entities=True,
-                max_tokens=2048,
+                include_chunks=(depth == "deep"),
+                max_tokens=max_tokens,
             )
             raw_results = getattr(recall_resp, "results", None) or []
             memories = [
@@ -415,25 +422,27 @@ class HindsightMemoryEngine:
                     "document_id": getattr(m, "document_id", None),
                     "occurred_start": str(getattr(m, "occurred_start", "") or ""),
                 }
-                for m in raw_results[:10]
+                for m in raw_results[:mem_limit]
             ]
 
             reflect_text = ""
-            try:
-                reflect_resp = self._run_with_timeout(
-                    client.reflect,
-                    bank_id=self.settings.hindsight_bank_id,
-                    query=query,
-                    budget="low",
-                )
-                reflect_text = getattr(reflect_resp, "text", None) or str(reflect_resp)
-            except Exception:
-                reflect_text = ""
+            if depth != "light":
+                try:
+                    reflect_resp = self._run_with_timeout(
+                        client.reflect,
+                        bank_id=self.settings.hindsight_bank_id,
+                        query=query,
+                        budget="mid" if depth == "deep" else "low",
+                    )
+                    reflect_text = getattr(reflect_resp, "text", None) or str(reflect_resp)
+                except Exception:
+                    reflect_text = ""
 
             return {
                 "status": "OK",
                 "memories": memories,
                 "reflection": reflect_text,
+                "depth": depth,
                 "error": None,
             }
         except (FuturesTimeoutError, Exception) as exc:

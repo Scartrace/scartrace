@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Shield } from "lucide-react";
 import { api } from "@/lib/api";
-import type { ComparisonResponse, HealthStatus, Shipment } from "@/lib/types";
+import type { ComparisonResponse, HealthStatus, InspectionDepth, Shipment } from "@/lib/types";
 import TabInspection from "@/components/TabInspection";
 import TabSupplyAndRules from "@/components/TabSupplyGraph";
 import TabLearningBenchmark from "@/components/TabLearningBenchmark";
@@ -15,16 +15,23 @@ export default function HomePage() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [shipments, setShipments] = useState<Shipment[]>([]);
   const [selectedReportId, setSelectedReportId] = useState("RPT-001");
+  const [inspectionDepth, setInspectionDepth] = useState<InspectionDepth>("normal");
   const [comparison, setComparison] = useState<ComparisonResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [supplierFocus, setSupplierFocus] = useState("Kestrel");
   const [bootError, setBootError] = useState<string | null>(null);
 
-  const runCompare = async (reportId: string, triggerBand = false) => {
+  const runCompare = async (
+    reportId: string,
+    triggerBand = false,
+    depthOverride?: InspectionDepth
+  ) => {
+    const depth = depthOverride || inspectionDepth;
     setLoading(true);
     try {
-      const res = await api.compareLot(reportId, triggerBand);
+      const res = await api.compareLot(reportId, triggerBand, depth);
       setComparison(res);
+      setSelectedReportId(res.shipment.report_id);
       setSupplierFocus(res.shipment.supplier);
       setBootError(null);
     } catch (err) {
@@ -34,18 +41,38 @@ export default function HomePage() {
     }
   };
 
+  const handleComparisonFromUploadOrBand = (res: ComparisonResponse) => {
+    setComparison(res);
+    setSelectedReportId(res.shipment.report_id);
+    setSupplierFocus(res.shipment.supplier);
+    setShipments((prev) => {
+      const exists = prev.some(
+        (s) => s.report_id === res.shipment.report_id || s.lot_id === res.shipment.lot_id
+      );
+      if (exists) {
+        return prev.map((s) =>
+          s.report_id === res.shipment.report_id || s.lot_id === res.shipment.lot_id
+            ? res.shipment
+            : s
+        );
+      }
+      return [res.shipment, ...prev];
+    });
+  };
+
   useEffect(() => {
     Promise.all([api.getHealth(), api.getShipments()])
       .then(([h, s]) => {
         setHealth(h);
         setShipments(s.shipments);
         if (s.shipments.length > 0) {
-          void runCompare("RPT-001", false);
+          void runCompare("RPT-001", false, "normal");
         }
       })
       .catch((err) => {
         setBootError(err instanceof Error ? err.message : "Backend API unreachable");
       });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const allReady =
@@ -59,7 +86,6 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-[#050507] text-zinc-100">
-      {/* Simple, Calm Header */}
       <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-[#050507]/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
@@ -99,7 +125,6 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Clean Centered Single-Column Content */}
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         {bootError && (
           <div className="mb-6 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200">
@@ -113,10 +138,15 @@ export default function HomePage() {
               shipments={shipments}
               selectedReportId={selectedReportId}
               onSelectReportId={setSelectedReportId}
+              inspectionDepth={inspectionDepth}
+              onChangeDepth={(d) => {
+                setInspectionDepth(d);
+                if (selectedReportId) void runCompare(selectedReportId, false, d);
+              }}
               comparison={comparison}
               loading={loading}
               onRunCompare={runCompare}
-              onComparisonUpdate={setComparison}
+              onComparisonUpdate={handleComparisonFromUploadOrBand}
               health={health}
               onOpenSupplierTab={(sup) => {
                 setSupplierFocus(sup);

@@ -111,8 +111,9 @@ class DualModelEvaluator:
         graph_context: dict[str, Any],
         memory_context: dict[str, Any],
         policy_gate: dict[str, Any],
+        depth: str = "normal",
     ) -> dict[str, Any]:
-        """Memory-augmented evaluation; forces safe REVIEW when Hindsight or Groq is unavailable."""
+        """Memory-augmented evaluation; scales analytical depth ('light' | 'normal' | 'deep') and forces safe REVIEW on error."""
         memory_unavailable = memory_context.get("status") != "OK"
 
         # If Hindsight failed/unavailable, never emit silent RELEASE
@@ -125,12 +126,22 @@ class DualModelEvaluator:
                 "raw_json": {"memory_status": memory_context.get("status")},
             }
 
+        depth_instruction = (
+            "Provide a concise 1-sentence summary focused only on blocking SCARs or active rules."
+            if depth == "light"
+            else (
+                "Perform a deep forensic audit: explain root causes, multi-hop corporate ownership, sensor anomalies, "
+                "financial exposure, policy supersession, and recommended corrective tests in clear plain English."
+                if depth == "deep"
+                else "Provide a clear 2-sentence explanation citing the resolved factory, SCARs, sensor drift, and active policy."
+            )
+        )
         system_prompt = (
             "You are ScarTrace, an autonomous semiconductor supply-chain quality intelligence agent. "
             "Evaluate the incoming shipment alongside its resolved 3-hop supplier graph, Hindsight recalled SCARs, "
             "real SECOM wafer sensor drift Z-scores, and active engineering policies. "
             "Never approve RELEASE if a verified SCAR exists on the resolved line without required extended screening, "
-            "or if SECOM drift is HIGH. Respond strictly as JSON with keys: "
+            f"or if SECOM drift is HIGH. {depth_instruction} Respond strictly as JSON with keys: "
             "verdict ('RELEASE' | 'REVIEW' | 'HOLD'), confidence (0..1), reason (string), cited_ids (array of strings)."
         )
         payload = {

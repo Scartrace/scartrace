@@ -10,7 +10,7 @@ import re
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -49,6 +49,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 class CompareRequest(BaseModel):
     report_id: str
     trigger_band: bool = False
+    inspection_depth: Literal["light", "normal", "deep"] = "normal"
 
 
 class FeedbackRequest(BaseModel):
@@ -80,8 +81,24 @@ class HumanReviewRequest(BaseModel):
     notes: str = ""
 
 
+def _find_shipment(report_id: str, db_path: str | Path) -> dict[str, Any] | None:
+    corpus = load_synthetic_corpus()
+    found = next((s for s in corpus["shipments"] if s["report_id"] == report_id or s["lot_id"] == report_id), None)
+    if found is not None:
+        return found
+    with db_session(db_path) as conn:
+        row = conn.execute(
+            "SELECT payload_json FROM decisions WHERE report_id = ? OR lot_id = ? ORDER BY rowid DESC LIMIT 1",
+            (report_id, report_id),
+        ).fetchone()
+    if row is not None:
+        return json.loads(row["payload_json"]).get("shipment")
+    return None
+
+
 class BandRunRequest(BaseModel):
     report_id: str
+    inspection_depth: Literal["light", "normal", "deep"] = "normal"
 
 
 def compute_input_hash(shipment: dict[str, Any]) -> str:
@@ -212,7 +229,9 @@ def run_comparison(
     secom_override: dict[str, Any] | None = None,
     extra_redactions: list[dict[str, str]] | None = None,
     trigger_band: bool = False,
+    inspection_depth: str = "normal",
 ) -> dict[str, Any]:
+    depth = inspection_depth if inspection_depth in ("light", "normal", "deep") else "normal"
     secom_stats = load_secom_stats()
     secom_context = secom_override or score_secom_reference(shipment.get("secom_ref_id", ""), secom_stats)
     input_hash = compute_input_hash(shipment)
@@ -228,6 +247,7 @@ def run_comparison(
         supplier_name=shipment["supplier"],
         part_family=shipment.get("part_family", ""),
         lot_id=shipment["lot_id"],
+        depth=depth,
     )
     graph_context = build_3hop_graph(shipment["supplier"], db_path=settings.scartrace_db_path)
 
@@ -259,6 +279,7 @@ def run_comparison(
         graph_context=graph_context,
         memory_context=memory_context,
         policy_gate=policy_gate,
+        depth=depth,
     )
 
     # Deterministic Policy Gate overrides raw LLM verdict if required screen is missing!
@@ -278,8 +299,25 @@ def run_comparison(
     strategies = get_strategies(settings.scartrace_db_path)
     decision_id = f"DEC-{shipment['lot_id']}-{uuid.uuid4().hex[:8].upper()}"
 
+    deep_findings: dict[str, Any] | None = None
+    if depth == "deep":
+        total_exposure = sum(int(i.get("financial_exposure_inr", 0)) for i in graph_context.get("incidents", []))
+        igbt_ref = json.loads(IGBT_STATS_OUT.read_text(encoding="utf-8")) if IGBT_STATS_OUT.exists() else {}
+        deep_findings = {
+            "recalled_memory_count": len(memory_context.get("memories", [])),
+            "total_historical_exposure_inr": total_exposure,
+            "anomalous_sensor_count": len(secom_context.get("anomalous_sensors", [])),
+            "top_anomalous_sensors": secom_context.get("anomalous_sensors", [])[:5],
+            "igbt_reference_profiles": igbt_ref.get("csv_file_count", 0)
+            if str(shipment.get("part_family", "")).upper() in ("MOSFET", "IGBT")
+            else 0,
+            "hindsight_synthesis": memory_context.get("reflection") or "",
+        }
+
     on_result = {
         "decision_id": decision_id,
+        "inspection_depth": depth,
+        "deep_findings": deep_findings,
         "raw_verdict": on_llm["raw_verdict"],
         "gate_verdict": gate_verdict,
         "reason": on_llm["reason"],
@@ -302,6 +340,7 @@ def run_comparison(
     response = {
         "input_hash": input_hash,
         "hashes_match": True,
+        "inspection_depth": depth,
         "shipment": shipment,
         "secom_zscore": secom_context.get("max_abs_zscore", 0.0),
         "secom_context": secom_context,
@@ -385,8 +424,16 @@ def _extract_coc_from_upload(filename: str, raw_bytes: bytes) -> tuple[dict[str,
         ext_status = grab("Extended Screen Status", "NOT_PERFORMED")
         secom_ref_id = grab("SECOM Reference ID", "SECOM-1567")
 
+    # Match known shipment report_id if the uploaded file shares a lot_id
+    corpus = load_synthetic_corpus()
+    matched_known = next(
+        (s for s in corpus["shipments"] if s["lot_id"].lower() == lot_id.lower()),
+        None,
+    )
+    resolved_report_id = matched_known["report_id"] if matched_known else grab("Report ID", f"DOC-{uuid.uuid4().hex[:6].upper()}")
+
     shipment = {
-        "report_id": grab("Report ID", f"DOC-{uuid.uuid4().hex[:6].upper()}"),
+        "report_id": resolved_report_id,
         "lot_id": lot_id,
         "supplier": supplier,
         "part": part,
@@ -485,16 +532,21 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.post("/compare")
     def compare(req: CompareRequest) -> dict[str, Any]:
-        corpus = load_synthetic_corpus()
-        shipment = next((s for s in corpus["shipments"] if s["report_id"] == req.report_id or s["lot_id"] == req.report_id), None)
+        shipment = _find_shipment(req.report_id, settings.scartrace_db_path)
         if shipment is None:
             raise HTTPException(status_code=404, detail=f"Shipment {req.report_id} not found")
-        return run_comparison(shipment=shipment, settings=settings, trigger_band=req.trigger_band)
+        return run_comparison(
+            shipment=shipment,
+            settings=settings,
+            trigger_band=req.trigger_band,
+            inspection_depth=req.inspection_depth,
+        )
 
     @app.post("/ingest-doc")
     async def ingest_doc(
         file: UploadFile = File(...),
         trigger_band: bool = Form(True),
+        inspection_depth: str = Form("normal"),
     ) -> dict[str, Any]:
         raw = await file.read()
         if not raw:
@@ -506,6 +558,7 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             secom_override=secom_override,
             extra_redactions=redactions,
             trigger_band=trigger_band,
+            inspection_depth=inspection_depth,
         )
         # Retain sanitized document summary in Hindsight (Memory Defense already redacted)
         mem = HindsightMemoryEngine(settings)
@@ -641,11 +694,15 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
 
     @app.post("/band/run")
     def band_run(req: BandRunRequest) -> dict[str, Any]:
-        corpus = load_synthetic_corpus()
-        shipment = next((s for s in corpus["shipments"] if s["report_id"] == req.report_id or s["lot_id"] == req.report_id), None)
+        shipment = _find_shipment(req.report_id, settings.scartrace_db_path)
         if shipment is None:
             raise HTTPException(status_code=404, detail=f"Shipment {req.report_id} not found")
-        return run_comparison(shipment=shipment, settings=settings, trigger_band=True)
+        return run_comparison(
+            shipment=shipment,
+            settings=settings,
+            trigger_band=True,
+            inspection_depth=req.inspection_depth,
+        )
 
     return app
 

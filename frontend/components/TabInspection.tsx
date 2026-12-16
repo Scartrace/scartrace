@@ -8,13 +8,14 @@ import {
   ChevronDown,
   ChevronRight,
   FileUp,
+  SearchCheck,
   ShieldAlert,
   ShieldCheck,
   ThumbsDown,
   ThumbsUp,
   UserCheck,
 } from "lucide-react";
-import type { ComparisonResponse, HealthStatus, Shipment } from "@/lib/types";
+import type { ComparisonResponse, HealthStatus, InspectionDepth, Shipment } from "@/lib/types";
 import { api } from "@/lib/api";
 import SecomDriftChart from "@/components/SecomDriftChart";
 
@@ -22,41 +23,51 @@ interface Props {
   shipments: Shipment[];
   selectedReportId: string;
   onSelectReportId: (id: string) => void;
+  inspectionDepth: InspectionDepth;
+  onChangeDepth: (depth: InspectionDepth) => void;
   comparison: ComparisonResponse | null;
   loading: boolean;
-  onRunCompare: (reportId: string, triggerBand?: boolean) => Promise<void>;
+  onRunCompare: (reportId: string, triggerBand?: boolean, depthOverride?: InspectionDepth) => Promise<void>;
   onComparisonUpdate: (res: ComparisonResponse) => void;
   health: HealthStatus | null;
   onOpenSupplierTab: (supplier: string) => void;
 }
 
-function SimpleVerdictBadge({ verdict, labelPrefix }: { verdict: string; labelPrefix?: string }) {
+function SimpleVerdictBadge({ verdict }: { verdict: string }) {
   const v = verdict.toUpperCase();
   if (v === "RELEASE") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
-        <CheckCircle2 className="h-3.5 w-3.5" /> {labelPrefix ? `${labelPrefix}: ` : ""}APPROVED (RELEASE)
+        <CheckCircle2 className="h-3.5 w-3.5" /> APPROVED (RELEASE)
       </span>
     );
   }
   if (v === "HOLD") {
     return (
       <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-300">
-        <ShieldAlert className="h-3.5 w-3.5" /> {labelPrefix ? `${labelPrefix}: ` : ""}BLOCKED (HOLD)
+        <ShieldAlert className="h-3.5 w-3.5" /> BLOCKED (HOLD)
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
-      <AlertTriangle className="h-3.5 w-3.5" /> {labelPrefix ? `${labelPrefix}: ` : ""}NEEDS REVIEW
+      <AlertTriangle className="h-3.5 w-3.5" /> NEEDS REVIEW
     </span>
   );
 }
+
+const DEPTH_OPTIONS: Array<{ id: InspectionDepth; label: string; hint: string }> = [
+  { id: "light", label: "Lightly", hint: "Fast check & rules" },
+  { id: "normal", label: "Normally", hint: "Memory + sensors" },
+  { id: "deep", label: "Deeply", hint: "Full forensic audit" },
+];
 
 export default function TabInspection({
   shipments,
   selectedReportId,
   onSelectReportId,
+  inspectionDepth,
+  onChangeDepth,
   comparison,
   loading,
   onRunCompare,
@@ -66,6 +77,7 @@ export default function TabInspection({
 }: Props) {
   const [showTechDetails, setShowTechDetails] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [humanSignoff, setHumanSignoff] = useState<string | null>(null);
@@ -80,7 +92,8 @@ export default function TabInspection({
     setError(null);
     setHumanSignoff(null);
     try {
-      const res = await api.ingestDoc(file, true);
+      const res = await api.ingestDoc(file, false, inspectionDepth);
+      setUploadedFileName(file.name);
       onComparisonUpdate(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read that file");
@@ -94,7 +107,7 @@ export default function TabInspection({
     setBandRunning(true);
     setError(null);
     try {
-      const res = await api.runBandMesh(activeShipment.report_id);
+      const res = await api.runBandMesh(activeShipment.report_id, inspectionDepth);
       onComparisonUpdate(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Band team run failed");
@@ -137,10 +150,11 @@ export default function TabInspection({
   const scItems = comparison?.on_result.evidence.filter((e) => e.kind === "SCAR") || [];
   const activePol = comparison?.on_result.active_policy;
   const supPol = comparison?.on_result.superseded_policy;
+  const deepFindings = comparison?.on_result.deep_findings;
 
   return (
     <div className="space-y-6">
-      {/* STEP 1: Pick a Shipment or Upload a File */}
+      {/* STEP 1: Choose a Shipment or Upload a File + Inspection Depth */}
       <section
         onDragOver={(e) => {
           e.preventDefault();
@@ -166,6 +180,7 @@ export default function TabInspection({
             <button
               type="button"
               onClick={() => {
+                setUploadedFileName(null);
                 onSelectReportId("RPT-001");
                 setHumanSignoff(null);
                 void onRunCompare("RPT-001", false);
@@ -177,6 +192,7 @@ export default function TabInspection({
             <button
               type="button"
               onClick={() => {
+                setUploadedFileName(null);
                 onSelectReportId("RPT-025");
                 setHumanSignoff(null);
                 void onRunCompare("RPT-025", false);
@@ -188,10 +204,12 @@ export default function TabInspection({
           </div>
         </div>
 
+        {/* Upload + Auto-Selected Shipment Dropdown */}
         <div className="mt-4 flex flex-col gap-3 sm:flex-row">
           <select
             value={selectedReportId}
             onChange={(e) => {
+              setUploadedFileName(null);
               onSelectReportId(e.target.value);
               setHumanSignoff(null);
               void onRunCompare(e.target.value, false);
@@ -208,7 +226,7 @@ export default function TabInspection({
 
           <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-zinc-100 px-4 py-2.5 text-sm font-semibold text-zinc-950 transition hover:bg-white">
             <FileUp className="h-4 w-4" />
-            {uploading ? "Checking file..." : "Upload PDF / CSV"}
+            {uploading ? "Reading file..." : "Upload PDF / CSV"}
             <input
               type="file"
               accept=".pdf,.csv,.txt"
@@ -216,10 +234,45 @@ export default function TabInspection({
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) void handleFile(f);
+                e.target.value = "";
               }}
             />
           </label>
         </div>
+
+        {/* Inspection Depth Selector: Lightly / Normally / Deeply */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#050507] px-4 py-3">
+          <div className="flex items-center gap-2 text-xs text-zinc-400">
+            <SearchCheck className="h-4 w-4 text-zinc-300" />
+            <span>How thoroughly should ScarTrace inspect?</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.08] bg-[#0a0a0d] p-1">
+            {DEPTH_OPTIONS.map((opt) => {
+              const active = inspectionDepth === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={loading || uploading}
+                  onClick={() => onChangeDepth(opt.id)}
+                  className={`rounded-lg px-3 py-1.5 text-left transition ${
+                    active ? "bg-white/[0.12] text-white" : "text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <div className="text-xs font-medium">{opt.label}</div>
+                  <div className="text-[10px] text-zinc-500">{opt.hint}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {uploadedFileName && (
+          <div className="mt-3 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+            Auto-selected shipment <strong>{activeShipment?.lot_id}</strong> from uploaded file{" "}
+            <span className="font-mono">{uploadedFileName}</span>.
+          </div>
+        )}
 
         {activeShipment && (
           <p className="mt-3 text-xs text-zinc-400">
@@ -242,20 +295,27 @@ export default function TabInspection({
 
       {loading && (
         <div className="rounded-2xl border border-white/[0.06] bg-[#0a0a0d] p-8 text-center text-sm text-zinc-400">
-          Checking supplier memory, factory rules, and sensor telemetry...
+          Running {inspectionDepth === "deep" ? "deep forensic audit" : inspectionDepth === "light" ? "quick screen" : "standard inspection"}...
         </div>
       )}
 
       {/* STEP 2: Simple Side-by-Side Comparison */}
       {comparison && !loading && (
         <section className="space-y-4">
-          <div>
-            <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Step 2</span>
-            <h2 className="text-base font-semibold text-white">Does History Change the Decision?</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Step 2</span>
+              <h2 className="text-base font-semibold text-white">Does History Change the Decision?</h2>
+            </div>
+            <span className="rounded-full border border-white/10 bg-[#0a0a0d] px-3 py-1 text-[11px] text-zinc-300">
+              Mode:{" "}
+              <strong className="text-white">
+                {DEPTH_OPTIONS.find((d) => d.id === (comparison.inspection_depth || inspectionDepth))?.label || "Normally"}
+              </strong>
+            </span>
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {/* Standard AI (No Memory) */}
             <div className="rounded-2xl border border-white/[0.08] bg-[#0a0a0d] p-6">
               <div className="text-xs font-medium text-zinc-500">Without Memory (Standard AI)</div>
               <div className="mt-3">
@@ -264,7 +324,6 @@ export default function TabInspection({
               <p className="mt-4 text-sm leading-relaxed text-zinc-300">{comparison.off_result.reason}</p>
             </div>
 
-            {/* ScarTrace (With Hindsight Memory) */}
             <div className="rounded-2xl border border-white/[0.16] bg-[#0d0d11] p-6">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-zinc-300">With ScarTrace Memory</span>
@@ -322,9 +381,7 @@ export default function TabInspection({
                     <span className="text-amber-300">
                       {activePol.id} ({activePol.required_test.replaceAll("_", " ")})
                     </span>
-                    {supPol && (
-                      <span className="ml-2 text-zinc-500 line-through">old {supPol.id}</span>
-                    )}
+                    {supPol && <span className="ml-2 text-zinc-500 line-through">old {supPol.id}</span>}
                   </div>
                 )}
 
@@ -354,19 +411,51 @@ export default function TabInspection({
                   </div>
                 )}
               </div>
+
+              {/* Extra Forensic Breakdown shown when Deeply mode is selected */}
+              {deepFindings && (
+                <div className="mt-4 rounded-xl border border-white/[0.1] bg-[#060609] p-4 text-xs">
+                  <div className="font-semibold text-white">Deep Forensic Audit Breakdown</div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 text-zinc-300 sm:grid-cols-4">
+                    <div>
+                      <div className="text-[10px] text-zinc-500">Recalled Memories</div>
+                      <div className="font-semibold">{deepFindings.recalled_memory_count}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-zinc-500">Past Loss Exposure</div>
+                      <div className="font-semibold text-rose-300">
+                        ₹{(deepFindings.total_historical_exposure_inr / 100000).toFixed(1)}L
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-zinc-500">Sensor Anomalies</div>
+                      <div className="font-semibold">{deepFindings.anomalous_sensor_count}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-zinc-500">NASA IGBT Profiles</div>
+                      <div className="font-semibold">{deepFindings.igbt_reference_profiles}</div>
+                    </div>
+                  </div>
+                  {deepFindings.hindsight_synthesis && (
+                    <div className="mt-2.5 border-t border-white/[0.06] pt-2 text-zinc-300">
+                      <span className="text-zinc-500">Hindsight Deep Synthesis: </span>
+                      {deepFindings.hindsight_synthesis}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </section>
       )}
 
-      {/* STEP 3: Simple Actions */}
+      {/* STEP 3: Simple Actions + 5-Agent Band Verdict & Explanation */}
       {comparison && !loading && (
         <section className="rounded-2xl border border-white/[0.08] bg-[#0a0a0d] p-6">
           <span className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Step 3</span>
           <h2 className="text-base font-semibold text-white">Your Decision & Next Steps</h2>
 
           <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2">
-            {/* Final Human Sign-off */}
             <div>
               <div className="flex items-center gap-2 text-xs font-medium text-zinc-300">
                 <UserCheck className="h-4 w-4 text-zinc-400" />
@@ -401,7 +490,6 @@ export default function TabInspection({
               {humanSignoff && <p className="mt-2.5 text-xs text-emerald-300">{humanSignoff}</p>}
             </div>
 
-            {/* Band Agent Mesh + Feedback */}
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-medium text-zinc-300">Team Review & Learning</span>

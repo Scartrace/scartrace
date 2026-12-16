@@ -1,3 +1,5 @@
+export type InspectionDepth = "light" | "normal" | "deep";
+
 export interface HealthStatus {
   status: string;
   hindsight: {
@@ -107,6 +109,7 @@ export interface BandHandoffStep {
 export interface ComparisonResponse {
   input_hash: string;
   hashes_match: boolean;
+  inspection_depth?: InspectionDepth;
   shipment: Shipment;
   secom_zscore: number;
   secom_context: {
@@ -135,6 +138,14 @@ export interface ComparisonResponse {
   };
   on_result: {
     decision_id: string;
+    inspection_depth?: InspectionDepth;
+    deep_findings?: {
+      recalled_memory_count: number;
+      total_historical_exposure_inr: number;
+      anomalous_sensor_count: number;
+      igbt_reference_profiles: number;
+      hindsight_synthesis: string;
+    } | null;
     raw_verdict: string;
     gate_verdict: string;
     reason: string;
