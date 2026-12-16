@@ -35,14 +35,6 @@ interface Props {
   onOpenSupplierTab: (supplier: string) => void;
 }
 
-const AGENT_FRIENDLY_ROLE: Record<string, string> = {
-  intake_analyst: "Document Reader",
-  telemetry_auditor: "Sensor Checker",
-  memory_investigator: "History Investigator",
-  policy_gatekeeper: "Rule Keeper",
-  quality_reviewer: "Final Reviewer",
-};
-
 function SimpleVerdictBadge({ verdict }: { verdict: string }) {
   const v = verdict.toUpperCase();
   if (v === "RELEASE") {
@@ -66,25 +58,18 @@ function SimpleVerdictBadge({ verdict }: { verdict: string }) {
   );
 }
 
-const MOTION_OPTIONS = [
-  { value: "scan", label: "01 · Vertical reveal" },
-  { value: "trace", label: "02 · Memory trace" },
-  { value: "split", label: "03 · Cinematic split reveal" },
-  { value: "iris", label: "04 · Iris aperture" },
-  { value: "lift", label: "05 · Layered lift" },
-  { value: "shutter", label: "06 · Vertical shutter" },
-  { value: "flip", label: "07 · Glass flip" },
-  { value: "focus", label: "08 · Focus pull" },
-  { value: "diagonal", label: "09 · Diagonal wipe" },
-  { value: "cascade", label: "10 · Staggered cascade" },
-] as const;
-
-type MotionStyle = (typeof MOTION_OPTIONS)[number]["value"];
-
 const DEPTH_OPTIONS: Array<{ id: InspectionDepth; label: string; hint: string }> = [
   { id: "light", label: "Lightly", hint: "Fast check & rules" },
   { id: "normal", label: "Normally", hint: "Memory + sensors" },
   { id: "deep", label: "Deeply", hint: "Full forensic audit" },
+];
+
+const AGENT_SEQUENCE = [
+  { role: "Document Reader", code: "@IntakeAnalyst", waitDesc: "Reading incoming file, lot ID & test checklist..." },
+  { role: "Sensor Checker", code: "@TelemetryAuditor", waitDesc: "Comparing machine sensors against safe limits..." },
+  { role: "History Investigator", code: "@MemoryInvestigator", waitDesc: "Tracing factory ownership & past defects..." },
+  { role: "Rule Keeper", code: "@PolicyGatekeeper", waitDesc: "Checking active vs expired safety directives..." },
+  { role: "Final Reviewer", code: "@QualityReviewer", waitDesc: "Writing plain-English team decision..." },
 ];
 
 export default function TabInspection({
@@ -110,14 +95,14 @@ export default function TabInspection({
   const [chosenDecision, setChosenDecision] = useState<"RELEASE" | "HOLD" | "REVIEW" | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [bandRunning, setBandRunning] = useState(false);
+  const [activeAgentIdx, setActiveAgentIdx] = useState(5);
 
   // Progressive step visibility & wave handoff state: starts strictly on Step 1 until upload/sample
   const [visibleStage, setVisibleStage] = useState<1 | 2 | 3 | 4>(1);
-  const [motionMode, setMotionMode] = useState<MotionStyle>("split");
   const [revealNonce, setRevealNonce] = useState(0);
   const [handoff, setHandoff] = useState<{
     active: boolean;
-    targetStage: 2 | 3 | 4;
+    targetStage: 2 | 3;
     label: string;
   } | null>(null);
   const transitionIdRef = useRef(0);
@@ -135,9 +120,9 @@ export default function TabInspection({
     });
   };
 
-  /** Play the dotted wave handoff during loading/transition before revealing `targetStage`. */
+  /** Play the dotted wave handoff during loading/transition before revealing Step 2 or Step 3. */
   const transitionWithWave = async (
-    targetStage: 2 | 3 | 4,
+    targetStage: 2 | 3,
     label: string,
     asyncWork?: () => Promise<boolean | void>
   ) => {
@@ -228,20 +213,37 @@ export default function TabInspection({
 
   const handleBandRun = async () => {
     if (!activeShipment) return;
-    setBandRunning(true);
+    const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const stepMs = reduced ? 0 : 650;
+
     setError(null);
-    await transitionWithWave(4, "Coordinating 5-agent Band intelligence team", async () => {
-      try {
-        const res = await api.runBandMesh(activeShipment.report_id, inspectionDepth);
-        onComparisonUpdate(res);
-        return true;
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Band team run failed");
-        return false;
-      } finally {
-        setBandRunning(false);
+    setVisibleStage(4);
+    setBandRunning(true);
+    setActiveAgentIdx(0);
+    setRevealNonce((n) => n + 1);
+    scrollIntoCenterOrStart("agentPanel", "start");
+
+    const apiPromise = api.runBandMesh(activeShipment.report_id, inspectionDepth);
+    const sequencePromise = (async () => {
+      for (let i = 0; i < 5; i++) {
+        setActiveAgentIdx(i);
+        if (stepMs > 0) {
+          await new Promise<void>((resolve) => window.setTimeout(resolve, stepMs));
+        }
       }
-    });
+    })();
+
+    try {
+      const [res] = await Promise.all([apiPromise, sequencePromise]);
+      onComparisonUpdate(res);
+      setActiveAgentIdx(5);
+    } catch (err) {
+      await sequencePromise;
+      setError(err instanceof Error ? err.message : "Team review check failed");
+      setActiveAgentIdx(5);
+    } finally {
+      setBandRunning(false);
+    }
   };
 
   const handleHumanDecision = async (verdict: "RELEASE" | "HOLD" | "REVIEW") => {
@@ -341,41 +343,11 @@ export default function TabInspection({
         </div>
       </section>
 
-      {/* 2. GUIDED WORKFLOW HEADER + MOTION PICKER + UNDERLINE FLOW BAR */}
+      {/* 2. GUIDED WORKFLOW HEADER + UNDERLINE FLOW BAR (production-ready, zero prototype bar) */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] tracking-[0.13em] text-[#b9bac0]">
           <span>INSPECTION WORKSPACE</span>
           <span>01 — 04 / GUIDED WORKFLOW</span>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2.5 rounded-xl border border-white/10 bg-[#0a0a0d]/90 px-3 py-2 text-xs">
-          <span className="text-[#c0c0c4]">Step transition</span>
-          <select
-            aria-label="Transition style"
-            value={motionMode}
-            onChange={(e) => setMotionMode(e.target.value as MotionStyle)}
-            className="rounded-[9px] border border-white/15 bg-[#080808] px-2.5 py-1.5 text-xs text-zinc-100"
-          >
-            {MOTION_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            disabled={visibleStage < 2 || Boolean(handoff?.active || uploading || loading || bandRunning)}
-            onClick={() => {
-              const target = visibleStage >= 4 && hasBandVerdict ? 4 : visibleStage >= 3 ? 3 : 2;
-              void transitionWithWave(
-                target as 2 | 3 | 4,
-                `Replaying ${MOTION_OPTIONS.find((m) => m.value === motionMode)?.label || "transition"}`
-              );
-            }}
-            className="rounded-[9px] border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs text-zinc-200 transition hover:border-white/40 disabled:opacity-40"
-          >
-            Replay transition
-          </button>
         </div>
 
         <div aria-label="Inspection progress" className="grid grid-cols-4 gap-0">
@@ -587,7 +559,7 @@ export default function TabInspection({
         <section
           key={`stage2-${revealNonce}`}
           id="stage2"
-          className={`motion-${motionMode} scroll-mt-24 space-y-5`}
+          className="motion-split scroll-mt-24 space-y-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -940,7 +912,7 @@ export default function TabInspection({
         <section
           key={`stage3-${revealNonce}`}
           id="stage3"
-          className={`scar-card portfolio-reactive motion-${motionMode} scroll-mt-24 p-6 sm:p-8`}
+          className="scar-card portfolio-reactive motion-split scroll-mt-24 p-6 sm:p-8"
         >
           <div className="motion-target">
           <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#c2c5c9]">Step 3</div>
@@ -1022,62 +994,81 @@ export default function TabInspection({
         </section>
       )}
 
-      {/* WAVE HANDOFF FOR STEP 3 -> STEP 4 */}
-      {(handoff?.active && handoff.targetStage === 4) && (
-        <div ref={handoffElRef}>
-          <DottedWaveBanner label={handoff.label} />
-        </div>
-      )}
-
-      {/* 7. STEP 4 (#agentPanel): 5-Agent Mesh Visualization + Verdict */}
-      {comparison && !loading && !(handoff?.active && handoff.targetStage === 4) && (bandRunning || hasBandVerdict) && visibleStage >= 4 && (
+      {/* 7. STEP 4 (#agentPanel): Sequential Agent-by-Agent Loading (Bright Active -> Normal Done) */}
+      {comparison && !loading && (bandRunning || hasBandVerdict) && visibleStage >= 4 && (
         <section
           key={`stage4-${revealNonce}`}
           id="agentPanel"
-          className={`scar-card portfolio-reactive motion-${motionMode} scroll-mt-24 p-6 sm:p-8`}
+          className="scar-card portfolio-reactive scar-reveal scroll-mt-24 p-6 sm:p-8"
         >
           <div className="motion-target">
-          <AgentMeshStage running={bandRunning} done={Boolean(hasBandVerdict && !bandRunning)} />
+            <AgentMeshStage
+              running={bandRunning}
+              done={Boolean(hasBandVerdict && !bandRunning)}
+              activeStep={bandRunning ? activeAgentIdx : 5}
+            />
 
-          {hasBandVerdict && comparison.band_trace && (
-            <>
-              <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-5">
-                {comparison.band_trace.handoffs.map((step) => (
+            <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-5">
+              {AGENT_SEQUENCE.map((meta, idx) => {
+                const handoffStep = comparison.band_trace?.handoffs?.[idx];
+                const isActiveNow = bandRunning && idx === activeAgentIdx;
+                const isDoneNow = !bandRunning || idx < activeAgentIdx;
+                const isWaitingNow = bandRunning && idx > activeAgentIdx;
+
+                return (
                   <div
-                    key={step.step}
-                    className={`rounded-xl border p-3 text-[11px] ${
-                      step.dispatched
-                        ? "border-[#34d399]/35 bg-[#101216]/75"
-                        : "border-white/10 bg-[#101216]/65"
+                    key={meta.code}
+                    data-agent-state={isActiveNow ? "active" : isDoneNow ? "done" : "waiting"}
+                    className={`rounded-xl border p-3.5 text-[11px] transition-all duration-300 ${
+                      isActiveNow
+                        ? "scale-[1.02] border-[#aef6cf] bg-[#aef6cf]/[0.16] shadow-[0_0_26px_rgba(174,246,207,0.35)] ring-1 ring-[#aef6cf]/70"
+                        : isDoneNow
+                        ? "border-white/15 bg-[#101216]/80 opacity-100"
+                        : "border-white/[0.06] bg-black/45 opacity-45"
                     }`}
                   >
-                    <b className="block [overflow-wrap:anywhere] text-white">
-                      {AGENT_FRIENDLY_ROLE[step.agent] || step.agent}
-                    </b>
+                    <div className="flex items-center justify-between gap-1">
+                      <b className={`block [overflow-wrap:anywhere] ${isActiveNow ? "text-[#aef6cf]" : "text-white"}`}>
+                        {meta.role}
+                      </b>
+                      {isActiveNow && (
+                        <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#aef6cf] shadow-[0_0_8px_#aef6cf]" />
+                      )}
+                    </div>
                     <small className="mt-0.5 block [overflow-wrap:anywhere] text-[10px] text-zinc-400">
-                      {step.agent}
+                      {meta.code}
                     </small>
-                    <p className="mt-1.5 [overflow-wrap:anywhere] text-zinc-300">
-                      {(step.summary || "").replaceAll("_", " ")}
+                    <p className={`mt-2 [overflow-wrap:anywhere] leading-relaxed ${isActiveNow ? "text-white" : "text-zinc-300"}`}>
+                      {isWaitingNow
+                        ? "Waiting for previous specialist..."
+                        : isActiveNow
+                        ? meta.waitDesc
+                        : (handoffStep?.summary || meta.waitDesc).replaceAll("_", " ")}
                     </p>
                     <span
-                      className={`mt-2 inline-block text-[10px] font-medium ${
-                        step.dispatched ? "text-[#aef6cf]" : "text-zinc-500"
+                      className={`mt-2.5 inline-block text-[10px] font-semibold ${
+                        isActiveNow
+                          ? "text-[#aef6cf]"
+                          : isDoneNow
+                          ? "text-[#5fe6a0]"
+                          : "text-zinc-500"
                       }`}
                     >
-                      {step.dispatched ? "✓ Checked" : "Pending"}
+                      {isActiveNow ? "● Inspecting now..." : isDoneNow ? "✓ Done" : "Waiting"}
                     </span>
                   </div>
-                ))}
-              </div>
+                );
+              })}
+            </div>
 
+            {hasBandVerdict && !bandRunning && comparison.band_trace && (
               <div
                 id="agentVerdict"
-                className="mt-4 rounded-xl border border-white/15 bg-[#0a0c10]/75 p-5"
+                className="scar-reveal mt-5 rounded-xl border border-white/15 bg-[#0a0c10]/80 p-5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-[10px] font-semibold uppercase tracking-[0.17em] text-[#c2c5c9]">
-                    5-Agent Band Team Verdict · Room {(comparison.band_trace.room_id || health?.band.room_id || "").slice(0, 8)}
+                    5-Specialist Team Decision
                   </div>
                   <SimpleVerdictBadge
                     verdict={comparison.band_trace.final_verdict || comparison.on_result.gate_verdict}
@@ -1087,14 +1078,13 @@ export default function TabInspection({
                   {comparison.band_trace.explanation || comparison.on_result.reason}
                 </p>
               </div>
-            </>
-          )}
+            )}
           </div>
         </section>
       )}
 
-      {/* 8. `#technical` SIMPLE PLAIN-ENGLISH BREAKDOWN (revealed with Step 4 after agent review) */}
-      {comparison && !loading && visibleStage >= 4 && !handoff?.active && (
+      {/* 8. `#technical` SIMPLE PLAIN-ENGLISH BREAKDOWN (revealed once agent team completes) */}
+      {comparison && !loading && !bandRunning && visibleStage >= 4 && !handoff?.active && (
         <section id="technical" className="scar-card portfolio-reactive scroll-mt-24 overflow-hidden">
           <button
             type="button"

@@ -162,6 +162,25 @@ class BandMeshOrchestrator:
         lot_id = shipment["lot_id"]
         input_hash_short = comparison_result["input_hash"][:12]
 
+        scars = [e for e in on_res.get("evidence", []) if e.get("kind") == "SCAR"]
+        hop_clean = " -> ".join(h.split(": ", 1)[-1] for h in on_res.get("hop_path", [])[:3]) or shipment["supplier"]
+        max_spike = float(secom.get("max_abs_zscore") or 0.0)
+        drift_level = secom.get("drift_level", "NOMINAL")
+        sensor_plain = (
+            f"UNSAFE SPIKES ({max_spike:.1f}x above normal; safe limit is 2.0x)"
+            if drift_level == "HIGH"
+            else (
+                f"SLIGHTLY ELEVATED ({max_spike:.1f}x normal)"
+                if drift_level == "MODERATE"
+                else f"NORMAL ({max_spike:.1f}x, well within the 2.0x safe limit)"
+            )
+        )
+        missing_list = [t.replace("_", " ") for t in on_res.get("missing_required_tests", [])]
+        active_pol = on_res.get("active_policy") or {}
+        sup_pol = on_res.get("superseded_policy") or {}
+        redaction_count = len(on_res.get("redactions", []))
+        ext_plain = str(shipment.get("extended_screen_status", "NOT_PERFORMED")).replace("_", " ").lower()
+
         steps = [
             {
                 "step": 1,
@@ -170,8 +189,9 @@ class BandMeshOrchestrator:
                 "target_mention": "@bhargavtanguturi2/telemetry-auditor",
                 "state": "INTAKE_VERIFIED",
                 "summary": (
-                    f"Checked incoming lot {lot_id} ({shipment['qty']:,} units of {shipment['part']}) from "
-                    f"{shipment['supplier']} and scanned {len(on_res.get('redactions', []))} sensitive item(s)."
+                    f"Read Lot {lot_id} ({shipment['qty']:,} units of {shipment['part']} from {shipment['supplier']}). "
+                    f"Extended heat test status: {ext_plain}."
+                    + (f" Auto-hid {redaction_count} private item(s)." if redaction_count else "")
                 ),
                 "payload": {
                     "lot_id": lot_id,
@@ -180,7 +200,7 @@ class BandMeshOrchestrator:
                     "part": shipment["part"],
                     "qty": shipment["qty"],
                     "input_hash": input_hash_short,
-                    "redactions": len(on_res.get("redactions", [])),
+                    "redactions": redaction_count,
                 },
             },
             {
@@ -190,16 +210,15 @@ class BandMeshOrchestrator:
                 "target_mention": "@bhargavtanguturi2/memory-investigator",
                 "state": "TELEMETRY_SCORED",
                 "summary": (
-                    f"Compared wafer telemetry ({secom.get('secom_ref_id')}) against 1,567 SECOM wafers: "
-                    f"{secom.get('drift_level', 'NOMINAL')} drift (Max |Z| = {secom.get('max_abs_zscore')})."
+                    f"Checked factory sensor batch {secom.get('secom_ref_id') or 'NOMINAL'}: {sensor_plain}."
                 ),
                 "payload": {
                     "lot_id": lot_id,
                     "secom_ref_id": secom.get("secom_ref_id"),
                     "wafer_label": secom.get("wafer_label"),
                     "rms_zscore": secom.get("rms_zscore"),
-                    "max_abs_zscore": secom.get("max_abs_zscore"),
-                    "drift_level": secom.get("drift_level"),
+                    "max_abs_zscore": max_spike,
+                    "drift_level": drift_level,
                 },
             },
             {
@@ -209,15 +228,18 @@ class BandMeshOrchestrator:
                 "target_mention": "@bhargavtanguturi2/policy-gatekeeper",
                 "state": "MEMORY_RESOLVED",
                 "summary": (
-                    f"Traced {' -> '.join(h.split(': ', 1)[-1] for h in on_res.get('hop_path', [])[:3]) or shipment['supplier']}; "
-                    f"found {len([e for e in on_res.get('evidence', []) if e.get('kind') == 'SCAR'])} past failure(s) "
-                    f"({', '.join(e['id'] for e in on_res.get('evidence', []) if e.get('kind') == 'SCAR') or 'none'})."
+                    f"Traced {hop_clean}. "
+                    + (
+                        f"Found {len(scars)} past defect report(s): {', '.join(e['id'] for e in scars)}."
+                        if scars
+                        else "Found zero past defect reports on this factory line."
+                    )
                 ),
                 "payload": {
                     "lot_id": lot_id,
                     "memory_status": on_res.get("memory_status"),
                     "hop_path": on_res.get("hop_path", []),
-                    "recalled_scars": [e["id"] for e in on_res.get("evidence", []) if e.get("kind") == "SCAR"],
+                    "recalled_scars": [e["id"] for e in scars],
                 },
             },
             {
@@ -227,23 +249,26 @@ class BandMeshOrchestrator:
                 "target_mention": "@bhargavtanguturi2/quality-reviewer",
                 "state": "POLICY_GATED",
                 "summary": (
-                    f"Active policy {(on_res.get('active_policy') or {}).get('id', 'none')} "
-                    + (
-                        f"requires {', '.join(on_res.get('missing_required_tests', []))} (missing)."
-                        if on_res.get("missing_required_tests")
-                        else "satisfied."
+                    (
+                        f"Blocked by Rule {active_pol.get('id')}: requires {', '.join(missing_list)} before release."
+                        if missing_list and active_pol
+                        else (
+                            f"Rule {active_pol.get('id')} satisfied."
+                            if active_pol
+                            else "No blocking safety rules apply to this factory line."
+                        )
                     )
                     + (
-                        f" Ignored old rule {(on_res.get('superseded_policy') or {}).get('id')}."
-                        if on_res.get("superseded_policy")
+                        f" Old expired Rule {sup_pol.get('id')} was ignored."
+                        if sup_pol
                         else ""
                     )
                 ),
                 "payload": {
                     "lot_id": lot_id,
                     "gate_verdict": on_res.get("gate_verdict"),
-                    "active_policy": (on_res.get("active_policy") or {}).get("id"),
-                    "superseded_policy": (on_res.get("superseded_policy") or {}).get("id"),
+                    "active_policy": active_pol.get("id"),
+                    "superseded_policy": sup_pol.get("id"),
                     "missing_tests": on_res.get("missing_required_tests", []),
                 },
             },
@@ -254,7 +279,7 @@ class BandMeshOrchestrator:
                 "target_mention": "@bhargavtanguturi2/intake-analyst",
                 "state": "FINAL_DECISION_POSTED",
                 "summary": (
-                    f"Issued final Band team verdict {on_res.get('gate_verdict')}: {on_res.get('reason')}"
+                    f"{'Blocked (Hold)' if on_res.get('gate_verdict') == 'HOLD' else ('Needs Review' if on_res.get('gate_verdict') == 'REVIEW' else 'Approved (Release)')}: {on_res.get('reason')}"
                 ),
                 "payload": {
                     "decision_id": on_res.get("decision_id"),

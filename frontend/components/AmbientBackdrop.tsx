@@ -674,9 +674,11 @@ const AGENT_NAMES = [
 export function AgentMeshStage({
   running,
   done,
+  activeStep,
 }: {
   running: boolean;
   done: boolean;
+  activeStep?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [paused, setPaused] = useState(false);
@@ -684,6 +686,8 @@ export function AgentMeshStage({
   const [stageIdx, setStageIdx] = useState(done ? 4 : 0);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
+  const activeStepRef = useRef(activeStep);
+  activeStepRef.current = activeStep;
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -741,9 +745,22 @@ export function AgentMeshStage({
         }
         last = now;
 
-        const p = running ? Math.min(0.92, (elapsed % duration) / duration) : done ? 1 : Math.min(1, elapsed / duration);
-        const stage = running ? Math.min(4, Math.floor((elapsed / 1200) % 5)) : 4;
-        setProgressPct(Math.round(p * 100));
+        const extStep = activeStepRef.current;
+        const stage =
+          running && extStep !== undefined
+            ? Math.min(4, Math.max(0, extStep))
+            : running
+            ? Math.min(4, Math.floor((elapsed / 1200) % 5))
+            : 4;
+        const p =
+          running && extStep !== undefined
+            ? Math.min(0.96, (stage + 1) / 5 - 0.04)
+            : running
+            ? Math.min(0.92, (elapsed % duration) / duration)
+            : done
+            ? 1
+            : Math.min(1, elapsed / duration);
+        setProgressPct(done && !running ? 100 : Math.round(p * 100));
         setStageIdx(stage);
 
         const t = reduced ? 0 : elapsed * 0.00025;
@@ -783,29 +800,31 @@ export function AgentMeshStage({
         const center = project(0, 0, 0);
         hubs.forEach((v, k) => {
           const q = project(v[0], v[1], v[2]);
-          drawLine(q, center, AGENT_NAMES[k].color, 0.45);
+          const isLit = running && k === stage;
+          drawLine(q, center, isLit ? "#aef6cf" : AGENT_NAMES[k].color, isLit ? 0.9 : 0.35);
           const u = (elapsed / 900 + k * 0.2) % 1;
-          ctx.fillStyle = AGENT_NAMES[k].color;
-          ctx.shadowColor = AGENT_NAMES[k].color;
-          ctx.shadowBlur = 10;
+          ctx.fillStyle = isLit ? "#aef6cf" : AGENT_NAMES[k].color;
+          ctx.shadowColor = isLit ? "#aef6cf" : AGENT_NAMES[k].color;
+          ctx.shadowBlur = isLit ? 16 : 6;
           ctx.beginPath();
-          ctx.arc(q[0] + (center[0] - q[0]) * u, q[1] + (center[1] - q[1]) * u, 2.8, 0, Math.PI * 2);
+          ctx.arc(q[0] + (center[0] - q[0]) * u, q[1] + (center[1] - q[1]) * u, isLit ? 3.8 : 2.2, 0, Math.PI * 2);
           ctx.fill();
           ctx.shadowBlur = 0;
-          ctx.font = "11px system-ui, sans-serif";
+          ctx.font = isLit ? "bold 12px system-ui, sans-serif" : "11px system-ui, sans-serif";
           ctx.textAlign = "center";
-          ctx.fillStyle = "#e4e4e7";
+          ctx.fillStyle = isLit ? "#aef6cf" : running && k > stage ? "#71717a" : "#e4e4e7";
           ctx.fillText(AGENT_NAMES[k].role, q[0], q[1] - 28);
         });
 
         pts.forEach((q, i) => {
           const k = nodes[i].k;
-          ctx.fillStyle = AGENT_NAMES[k].color;
-          ctx.globalAlpha = k === stage || p === 1 ? 0.95 : 0.48;
-          ctx.shadowColor = AGENT_NAMES[k].color;
-          ctx.shadowBlur = k === stage ? 8 : 2;
+          const isLit = running && k === stage;
+          ctx.fillStyle = isLit ? "#aef6cf" : AGENT_NAMES[k].color;
+          ctx.globalAlpha = isLit ? 1 : p === 1 || k < stage ? 0.65 : 0.24;
+          ctx.shadowColor = isLit ? "#aef6cf" : AGENT_NAMES[k].color;
+          ctx.shadowBlur = isLit ? 14 : 2;
           ctx.beginPath();
-          ctx.arc(q[0], q[1], (k === stage ? 2.1 : 1.4) * q[2], 0, Math.PI * 2);
+          ctx.arc(q[0], q[1], (isLit ? 2.6 : 1.35) * q[2], 0, Math.PI * 2);
           ctx.fill();
         });
 

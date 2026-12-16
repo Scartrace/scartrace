@@ -153,3 +153,48 @@ def test_inspection_depth_modes_and_upload_auto_lookup(tmp_path: Path) -> None:
         recheck = client.post("/compare", json={"report_id": new_id, "inspection_depth": "light"})
         assert recheck.status_code == 200
         assert recheck.json()["shipment"]["lot_id"] == "KP-CSV-DRIFT-01"
+
+
+def test_rejects_non_shipment_unrelated_uploads(tmp_path: Path) -> None:
+    from reportlab.pdfgen import canvas
+
+    college_pdf = tmp_path / "college_homework_week4.pdf"
+    c = canvas.Canvas(str(college_pdf))
+    c.drawString(72, 720, "CS101 Data Structures Assignment - Binary Search Trees")
+    c.drawString(72, 700, "Student Name: Alex Morgan | Roll No: 22CS041 | Semester 4")
+    c.drawString(72, 680, "Problem 1: Implement AVL tree rotations and Big-O time complexity analysis.")
+    c.save()
+
+    grades_csv = tmp_path / "student_grades.csv"
+    grades_csv.write_text("student_name,subject,marks,grade\nAlex,Math,92,A\nSam,Physics,88,B\n", encoding="utf-8")
+
+    clean_pdf = Path(__file__).resolve().parent.parent / "test_samples" / "CoC_SM-261218-09.pdf"
+
+    with _make_client(tmp_path) as client:
+        with college_pdf.open("rb") as fh:
+            bad_pdf = client.post(
+                "/ingest-doc",
+                files={"file": ("college_homework_week4.pdf", fh, "application/pdf")},
+                data={"trigger_band": "false", "inspection_depth": "normal"},
+            )
+        assert bad_pdf.status_code == 400
+        assert "Invalid file" in bad_pdf.json()["detail"]
+
+        with grades_csv.open("rb") as fh:
+            bad_csv = client.post(
+                "/ingest-doc",
+                files={"file": ("student_grades.csv", fh, "text/csv")},
+                data={"trigger_band": "false", "inspection_depth": "normal"},
+            )
+        assert bad_csv.status_code == 400
+        assert "Invalid file" in bad_csv.json()["detail"]
+
+        with clean_pdf.open("rb") as fh:
+            good_pdf = client.post(
+                "/ingest-doc",
+                files={"file": ("CoC_SM-261218-09.pdf", fh, "application/pdf")},
+                data={"trigger_band": "false", "inspection_depth": "normal"},
+            )
+        assert good_pdf.status_code == 200
+        assert good_pdf.json()["on_result"]["gate_verdict"] in ("RELEASE", "REVIEW")
+        assert "SiliconMint" in good_pdf.json()["shipment"]["supplier"]

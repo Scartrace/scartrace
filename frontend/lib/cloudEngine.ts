@@ -283,19 +283,29 @@ function performedTests(shipment: Shipment): Set<string> {
 }
 
 function scoreSecom(secomRefId: string): ComparisonResponse["secom_context"] {
-  const row = SECOM_STATS.sample_rows.find((r) => r.secom_ref_id === secomRefId) || SECOM_STATS.sample_rows[0];
-  const rmsZ = Number(row?.rms_zscore || 0);
-  const maxZ = Number(row?.max_abs_zscore || 0);
+  const row = SECOM_STATS.sample_rows.find((r) => r.secom_ref_id === secomRefId);
+  if (!row) {
+    return {
+      secom_ref_id: secomRefId || "SECOM-NOMINAL",
+      wafer_label: "pass",
+      rms_zscore: 0.4,
+      max_abs_zscore: 0.9,
+      drift_level: "NOMINAL",
+      anomalous_sensors: [],
+    };
+  }
+  const rmsZ = Number(row.rms_zscore || 0);
+  const maxZ = Number(row.max_abs_zscore || 0);
   const drift = maxZ >= 3.0 || rmsZ >= 1.8 ? "HIGH" : maxZ >= 2.0 ? "MODERATE" : "NOMINAL";
   return {
-    secom_ref_id: row?.secom_ref_id || secomRefId || "SECOM-NOMINAL",
-    wafer_label: row?.label || "pass",
+    secom_ref_id: row.secom_ref_id,
+    wafer_label: row.label || "pass",
     rms_zscore: rmsZ,
     max_abs_zscore: maxZ,
     drift_level: drift,
-    timestamp: row?.timestamp,
-    anomalous_sensors: row?.anomalous_sensors || [],
-    top_sensor_readings: row?.top_sensor_readings,
+    timestamp: row.timestamp,
+    anomalous_sensors: row.anomalous_sensors || [],
+    top_sensor_readings: row.top_sensor_readings,
   };
 }
 
@@ -391,11 +401,19 @@ function extractTextFromPdfBuffer(buf: Buffer): string {
   return latin.replace(/[^\x20-\x7E\n]/g, " ");
 }
 
+export class InvalidShipmentFileError extends Error {}
+
 export function extractDocToShipment(
   filename: string,
   bytes: Buffer
 ): { shipment: Shipment; redactions: RedactionChip[]; secomOverride: ComparisonResponse["secom_context"] | null } {
   const lower = filename.toLowerCase();
+  if (!lower.endsWith(".pdf") && !lower.endsWith(".csv") && !lower.endsWith(".txt")) {
+    throw new InvalidShipmentFileError(
+      `Invalid file format for "${filename}". Please upload a shipment CoC PDF, CSV, or TXT inspection file.`
+    );
+  }
+
   let text = "";
   let secomOverride: ComparisonResponse["secom_context"] | null = null;
 
@@ -408,11 +426,17 @@ export function extractDocToShipment(
     }
   }
 
-  const { sanitized, redactions } = sanitizeForMemory(text);
+  if (!text || text.trim().length < 15) {
+    throw new InvalidShipmentFileError(
+      `Invalid file: "${filename}" has no readable shipment text. Only valid shipment inspection files or sensor CSVs are accepted.`
+    );
+  }
+
+  const { redactions } = sanitizeForMemory(text);
 
   const grab = (labels: string[], fallback: string): string => {
     for (const lbl of labels) {
-      const rx = new RegExp(`(?:${lbl})\\s*[:\\-]\\s*([^\\n\\r]+)`, "i");
+      const rx = new RegExp(`^\\s*(?:${lbl})\\s*[:\\-]\\s*([^\\n\\r]+)`, "im");
       const m = text.match(rx);
       if (m && m[1]?.trim()) return m[1].trim();
     }
@@ -420,88 +444,171 @@ export function extractDocToShipment(
   };
 
   let lotId = "";
+  let reportId = "";
   let supplier = "";
   let part = "";
+  let partFamily = "";
   let qty = 0;
   let unitInr = 0;
   let extStatus = "";
   let secomRefId = "";
+  let routineTests: Record<string, string> = {
+    visual_inspection: "PASS",
+    electrical_continuity: "PASS",
+    dimensional_check: "PASS",
+    solderability: "PASS",
+  };
 
   if (lower.endsWith(".csv")) {
     const lines = text.trim().split(/\r?\n/).filter(Boolean);
-    if (lines.length >= 2) {
-      const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
-      const vals = lines[1].split(",").map((v) => v.trim());
-      const getCol = (keys: string[]) => {
-        for (const k of keys) {
-          const i = headers.indexOf(k);
-          if (i >= 0 && vals[i]) return vals[i];
-        }
-        return "";
-      };
-      lotId = getCol(["lot_id", "batch_id", "lot"]);
-      supplier = getCol(["supplier", "vendor", "manufacturer", "distributor"]);
-      part = getCol(["part", "component", "product"]);
-      qty = Number(getCol(["qty", "quantity", "units"]).replace(/[^\d]/g, "")) || 0;
-      unitInr = Number(getCol(["unit_inr", "unit_price", "price"]).replace(/[^\d.]/g, "")) || 0;
-      extStatus = getCol(["extended_screen_status", "extended_screen", "stress_screen"]).toUpperCase();
-      secomRefId = getCol(["secom_ref_id", "secom_id"]);
+    if (lines.length < 2) {
+      throw new InvalidShipmentFileError(
+        `Invalid file: CSV "${filename}" is empty or missing data rows.`
+      );
     }
-  }
+    const headers = lines[0].split(",").map((h) => h.trim().toLowerCase());
+    const vals = lines[1].split(",").map((v) => v.trim());
+    const recognizedCols = new Set([
+      "lot_id", "batch_id", "lot", "batch", "report_id",
+      "supplier", "vendor", "manufacturer", "distributor",
+      "part", "component", "product", "part_name", "part_family",
+      "qty", "quantity", "units", "extended_screen_status",
+      "extended_screen", "stress_screen", "visual_inspection",
+      "electrical_continuity", "secom_ref_id", "secom_id",
+    ]);
+    const hasSensorCols = headers.some((h) => /^s\d{3}$/i.test(h));
+    const matchedCols = headers.filter((h) => recognizedCols.has(h)).length;
+    if (!hasSensorCols && matchedCols < 2) {
+      throw new InvalidShipmentFileError(
+        `Invalid file: "${filename}" is not a shipment inspection or factory sensor CSV. Expected columns like lot_id, supplier, part, qty, or sensor readings (S001...).`
+      );
+    }
 
-  if (!lotId) {
-    lotId = grab(["Lot ID", "Batch ID", "Lot No", "Lot"], "");
-  }
-  if (!lotId) {
-    const m = text.match(/\b([A-Z]{2}-\d{6}-(?:L\d|\d{2}))\b/);
-    if (m) lotId = m[1];
-  }
-  if (!supplier) {
-    supplier = grab(["Supplier", "Vendor", "Distributor", "Manufacturer"], "");
-  }
-  if (!supplier) {
+    const getCol = (keys: string[]) => {
+      for (const k of keys) {
+        const i = headers.indexOf(k);
+        if (i >= 0 && vals[i]) return vals[i];
+      }
+      return "";
+    };
+    lotId = getCol(["lot_id", "batch_id", "lot", "batch"]);
+    reportId = getCol(["report_id"]);
+    supplier = getCol(["supplier", "vendor", "manufacturer", "distributor"]);
+    part = getCol(["part", "component", "product", "part_name"]);
+    partFamily = getCol(["part_family", "family", "category"]);
+    qty = Number(getCol(["qty", "quantity", "units"]).replace(/[^\d]/g, "")) || 0;
+    unitInr = Number(getCol(["unit_inr", "unit_price", "price"]).replace(/[^\d.]/g, "")) || 0;
+    extStatus = getCol(["extended_screen_status", "extended_screen", "stress_screen"]).toUpperCase().replace(/\s+/g, "_");
+    secomRefId = getCol(["secom_ref_id", "secom_id"]);
+    routineTests = {
+      visual_inspection: (getCol(["visual_inspection", "visual"]) || "PASS").toUpperCase(),
+      electrical_continuity: (getCol(["electrical_continuity", "electrical"]) || "PASS").toUpperCase(),
+      dimensional_check: (getCol(["dimensional_check", "dimensional"]) || "PASS").toUpperCase(),
+      solderability: (getCol(["solderability"]) || "PASS").toUpperCase(),
+    };
+  } else {
+    const lotExplicit = grab(["Lot ID", "Batch ID", "Lot No", "Shipment ID", "Lot"], "");
+    const reportExplicit = grab(["Report ID", "Document ID"], "");
+    const supplierExplicit = grab(["Supplier", "Vendor", "Distributor", "Manufacturer"], "");
+    const partExplicit = grab(["Part", "Component", "Product", "Device", "Part Name"], "");
+    const partFamilyExplicit = grab(["Part Family", "Family", "Category"], "");
+    const qtyExplicit = grab(["Quantity", "Qty", "Units"], "");
+    const unitExplicit = grab(["Unit Price INR", "Unit Price", "Price"], "");
+    const extExplicit = grab(["Extended Screen Status", "Extended Screen", "Stress Screen", "Thermal Screen"], "");
+    const secomExplicit = grab(["SECOM Reference ID", "SECOM Ref", "Wafer Ref"], "");
+    const visualExplicit = grab(["Visual Inspection", "Visual"], "");
+    const elecExplicit = grab(["Electrical Continuity", "Electrical"], "");
+    const dimExplicit = grab(["Dimensional Check", "Dimensional"], "");
+    const soldExplicit = grab(["Solderability"], "");
+
     const lowerText = text.toLowerCase();
+    let knownSupplierMatch = "";
     for (const s of SUPPLIERS) {
       if ([s.name, ...(s.aliases || [])].some((cand) => cand && lowerText.includes(cand.toLowerCase()))) {
-        supplier = s.name;
+        knownSupplierMatch = s.name;
         break;
       }
     }
+    const domainKwHits = [
+      "certificate of conformance",
+      "certificate of analysis",
+      "inspection report",
+      "quality report",
+      "packing list",
+      "bill of lading",
+      "shipment",
+      "mosfet",
+      "igbt",
+      "mlcc",
+      "wafer",
+      "semiconductor",
+      "thermal stress",
+      "solderability",
+      "secom",
+    ].filter((kw) => lowerText.includes(kw)).length;
+
+    const explicitCount = [
+      lotExplicit,
+      reportExplicit,
+      supplierExplicit || knownSupplierMatch,
+      partExplicit,
+      qtyExplicit,
+      extExplicit,
+      secomExplicit,
+      visualExplicit || elecExplicit || dimExplicit || soldExplicit,
+    ].filter(Boolean).length;
+
+    if (explicitCount < 2 || (!lotExplicit && !(supplierExplicit || knownSupplierMatch) && domainKwHits === 0)) {
+      throw new InvalidShipmentFileError(
+        `Invalid file: "${filename}" is not a valid shipment inspection report or Certificate of Conformance (CoC). Please upload a shipment PDF/CSV containing lot, supplier, part, or sensor details.`
+      );
+    }
+
+    lotId = lotExplicit;
+    reportId = reportExplicit;
+    supplier = supplierExplicit || knownSupplierMatch;
+    part = partExplicit;
+    partFamily = partFamilyExplicit;
+    qty = Number(qtyExplicit.replace(/[^\d]/g, "")) || 0;
+    unitInr = Number(unitExplicit.replace(/[^\d.]/g, "")) || 0;
+    extStatus = extExplicit.toUpperCase().replace(/\s+/g, "_");
+    secomRefId = secomExplicit;
+    routineTests = {
+      visual_inspection: (visualExplicit || "PASS").toUpperCase(),
+      electrical_continuity: (elecExplicit || "PASS").toUpperCase(),
+      dimensional_check: (dimExplicit || "PASS").toUpperCase(),
+      solderability: (soldExplicit || "PASS").toUpperCase(),
+    };
   }
 
-  const matched = SHIPMENTS.find(
-    (s) =>
-      (lotId && s.lot_id.toUpperCase() === lotId.toUpperCase()) ||
-      (supplier && s.supplier.toLowerCase() === supplier.toLowerCase())
-  );
+  // Only match seeded metadata when exact lot_id matches
+  const matched = lotId
+    ? SHIPMENTS.find((s) => s.lot_id.toUpperCase() === lotId.toUpperCase())
+    : undefined;
 
-  if (!lotId) lotId = matched?.lot_id || `UP-${Date.now().toString().slice(-6)}`;
-  if (!supplier) supplier = matched?.supplier || "Kestrel";
-  if (!part) part = grab(["Part", "Component"], matched?.part || "Power MOSFET 600V");
-  if (!qty) qty = Number(grab(["Qty", "Quantity"], String(matched?.qty || 5000)).replace(/[^\d]/g, "")) || 5000;
+  if (!lotId) lotId = `DOC-${Date.now().toString().slice(-6)}`;
+  if (!supplier) supplier = matched?.supplier || "Unspecified Supplier";
+  if (!part) part = matched?.part || "Semiconductor Component";
+  if (!qty) qty = matched?.qty || 1000;
   if (!unitInr) unitInr = matched?.unit_inr || 200;
-  if (!extStatus) extStatus = grab(["Extended Screen", "Stress Screen"], matched?.extended_screen_status || "NOT_PERFORMED").toUpperCase().replace(/\s+/g, "_");
-  if (!secomRefId) secomRefId = grab(["SECOM Ref", "SECOM ID"], matched?.secom_ref_id || "SECOM-1401");
+  if (!extStatus) extStatus = matched?.extended_screen_status || "NOT_PERFORMED";
+  if (!secomRefId) secomRefId = matched?.secom_ref_id || "SECOM-NOMINAL";
 
   const upperPart = part.toUpperCase();
-  const partFamily = upperPart.includes("IGBT") ? "IGBT" : upperPart.includes("MLCC") ? "MLCC" : "MOSFET";
+  const resolvedFamily =
+    partFamily || (upperPart.includes("IGBT") ? "IGBT" : upperPart.includes("MLCC") ? "MLCC" : upperPart.includes("MOSFET") ? "MOSFET" : "SEMICONDUCTOR");
 
   const shipment: Shipment = {
-    report_id: matched?.report_id || `UP-${lotId}`,
+    report_id: matched?.report_id || reportId || `DOC-${lotId}`,
     lot_id: lotId,
     supplier,
     part,
-    part_family: partFamily,
+    part_family: resolvedFamily,
     qty,
     unit_inr: unitInr,
     total_inr: qty * unitInr,
     secom_ref_id: secomRefId,
-    routine_tests: {
-      visual_inspection: grab(["Visual Inspection", "Visual"], "PASS"),
-      electrical_continuity: grab(["Electrical Continuity", "Electrical"], "PASS"),
-      dimensional_check: grab(["Dimensional Check", "Dimensional"], "PASS"),
-      solderability: grab(["Solderability"], "PASS"),
-    },
+    routine_tests: routineTests,
     extended_screen_status: extStatus,
     scenario_type: "uploaded_coc",
   };
@@ -634,6 +741,14 @@ export function runCloudComparison(
         }
       : null;
 
+  const sensorPlain =
+    secomCtx.drift_level === "HIGH"
+      ? `UNSAFE SPIKES (${secomCtx.max_abs_zscore.toFixed(1)}x above normal; safe limit is 2.0x)`
+      : secomCtx.drift_level === "MODERATE"
+      ? `SLIGHTLY ELEVATED (${secomCtx.max_abs_zscore.toFixed(1)}x normal)`
+      : `NORMAL (${secomCtx.max_abs_zscore.toFixed(1)}x, well within the 2.0x safe limit)`;
+  const extPlain = shipment.extended_screen_status.replaceAll("_", " ").toLowerCase();
+
   const bandTrace = {
     band_status: triggerBand ? "CLOUD_VERIFIED" : "PREVIEW_ONLY",
     room_id: "5d7dc434-cdd7-4339-ad11-49f3db046e7d",
@@ -647,7 +762,7 @@ export function runCloudComparison(
         handle: "bhargavtanguturi2/intake-analyst",
         target_mention: "@bhargavtanguturi2/telemetry-auditor",
         state: "INTAKE_VERIFIED",
-        summary: `Checked lot ${shipment.lot_id} (${shipment.qty.toLocaleString()} units of ${shipment.part}) from ${shipment.supplier}.`,
+        summary: `Read Lot ${shipment.lot_id} (${shipment.qty.toLocaleString()} units of ${shipment.part} from ${shipment.supplier}). Extended heat test status: ${extPlain}.${extraRedactions.length ? ` Auto-hid ${extraRedactions.length} private item(s).` : ""}`,
         payload: { lot_id: shipment.lot_id },
         dispatched: triggerBand,
       },
@@ -657,7 +772,7 @@ export function runCloudComparison(
         handle: "bhargavtanguturi2/telemetry-auditor",
         target_mention: "@bhargavtanguturi2/memory-investigator",
         state: "TELEMETRY_CHECKED",
-        summary: `Compared factory sensors (${secomCtx.secom_ref_id}): ${secomCtx.drift_level} (Peak ${secomCtx.max_abs_zscore}× normal).`,
+        summary: `Checked factory sensor batch ${secomCtx.secom_ref_id}: ${sensorPlain}.`,
         payload: { drift_level: secomCtx.drift_level },
         dispatched: triggerBand,
       },
@@ -667,7 +782,7 @@ export function runCloudComparison(
         handle: "bhargavtanguturi2/memory-investigator",
         target_mention: "@bhargavtanguturi2/policy-gatekeeper",
         state: "MEMORY_RESOLVED",
-        summary: `Traced ${hopPath.map((h) => h.split(": ")[1] || h).join(" → ")}; found ${incidents.length} prior defect(s).`,
+        summary: `Traced ${hopPath.map((h) => h.split(": ")[1] || h).join(" → ")}. ${incidents.length > 0 ? `Found ${incidents.length} past defect report(s): ${incidents.map((i) => i.id).join(", ")}.` : "Found zero past defect reports on this factory line."}`,
         payload: { incidents: incidents.map((i) => i.id) },
         dispatched: triggerBand,
       },
@@ -677,9 +792,7 @@ export function runCloudComparison(
         handle: "bhargavtanguturi2/policy-gatekeeper",
         target_mention: "@bhargavtanguturi2/quality-reviewer",
         state: gateVerdict,
-        summary: activePol
-          ? `Rule ${activePol.id} requires ${activePol.required_test.replaceAll("_", " ")} (${missingTests.length ? "missing" : "verified"}).`
-          : "No special extended rule triggered on this factory line.",
+        summary: `${activePol ? (missingTests.length ? `Blocked by Rule ${activePol.id}: requires ${activePol.required_test.replaceAll("_", " ")} before release.` : `Rule ${activePol.id} satisfied.`) : "No blocking safety rules apply to this factory line."}${supPol ? ` Old expired Rule ${supPol.id} was ignored.` : ""}`,
         payload: { gate_verdict: gateVerdict },
         dispatched: triggerBand,
       },
@@ -689,7 +802,7 @@ export function runCloudComparison(
         handle: "bhargavtanguturi2/quality-reviewer",
         target_mention: "human_signoff",
         state: finalVerdict,
-        summary: onReason,
+        summary: `${finalVerdict === "HOLD" ? "Blocked (Hold)" : finalVerdict === "REVIEW" ? "Needs Review" : "Approved (Release)"}: ${onReason}`,
         payload: { verdict: finalVerdict },
         dispatched: triggerBand,
       },

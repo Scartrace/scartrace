@@ -24,6 +24,17 @@ function preferredBase(): string {
   return isLocalBrowserHost() ? "http://localhost:8000" : "/api";
 }
 
+function parseErrorText(raw: string, status: number): string {
+  try {
+    const parsed = JSON.parse(raw) as { detail?: string; message?: string };
+    if (parsed?.detail) return parsed.detail;
+    if (parsed?.message) return parsed.message;
+  } catch {
+    // Plain text fallback
+  }
+  return raw || `Request failed (${status})`;
+}
+
 async function fetchWithCloudFallback<T>(path: string, init?: RequestInit): Promise<T> {
   const base = preferredBase();
   try {
@@ -32,8 +43,7 @@ async function fetchWithCloudFallback<T>(path: string, init?: RequestInit): Prom
       cache: "no-store",
     });
     if (!res.ok) {
-      const text = await res.text();
-      throw new Error(text || `Request failed (${res.status})`);
+      throw new Error(parseErrorText(await res.text(), res.status));
     }
     return (await res.json()) as T;
   } catch (err) {
@@ -44,8 +54,7 @@ async function fetchWithCloudFallback<T>(path: string, init?: RequestInit): Prom
         cache: "no-store",
       });
       if (!fallback.ok) {
-        const text = await fallback.text();
-        throw new Error(text || `Request failed (${fallback.status})`);
+        throw new Error(parseErrorText(await fallback.text(), fallback.status));
       }
       return (await fallback.json()) as T;
     }
@@ -93,12 +102,12 @@ export const api = {
     const base = preferredBase();
     try {
       const res = await fetch(`${base}/ingest-doc`, { method: "POST", body: buildForm() });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) throw new Error(parseErrorText(await res.text(), res.status));
       return (await res.json()) as ComparisonResponse;
     } catch (err) {
       if (base !== "/api" && err instanceof TypeError) {
         const fb = await fetch("/api/ingest-doc", { method: "POST", body: buildForm() });
-        if (!fb.ok) throw new Error(await fb.text());
+        if (!fb.ok) throw new Error(parseErrorText(await fb.text(), fb.status));
         return (await fb.json()) as ComparisonResponse;
       }
       throw err;
