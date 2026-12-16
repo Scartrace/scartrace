@@ -1,0 +1,252 @@
+[
+  {
+    "event_id": "EVT-SEED-001",
+    "decision_id": "DEC-SEED-001",
+    "strategy_id": "xray_microscopy",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for xray_microscopy",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-002",
+    "decision_id": "DEC-SEED-002",
+    "strategy_id": "xray_microscopy",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for xray_microscopy",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-003",
+    "decision_id": "DEC-SEED-003",
+    "strategy_id": "xray_microscopy",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for xray_microscopy",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-004",
+    "decision_id": "DEC-SEED-004",
+    "strategy_id": "xray_microscopy",
+    "reward": 0,
+    "rationale": "Seeded historical engineering verification (+0) for xray_microscopy",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-005",
+    "decision_id": "DEC-SEED-005",
+    "strategy_id": "xray_microscopy",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for xray_microscopy",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-006",
+    "decision_id": "DEC-SEED-006",
+    "strategy_id": "xray_microscopy",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for xray_microscopy",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-007",
+    "decision_id": "DEC-SEED-007",
+    "strategy_id": "xray_microscopy",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for xray_microscopy",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-008",
+    "decision_id": "DEC-SEED-008",
+    "strategy_id": "supplier_site_check",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for supplier_site_check",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-009",
+    "decision_id": "DEC-SEED-009",
+    "strategy_id": "supplier_site_check",
+    "reward": -1,
+    "rationale": "Seeded historical engineering verification (-1) for supplier_site_check",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-010",
+    "decision_id": "DEC-SEED-010",
+    "strategy_id": "supplier_site_check",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for supplier_site_check",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-011",
+    "decision_id": "DEC-SEED-011",
+    "strategy_id": "supplier_site_check",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for supplier_site_check",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-012",
+    "decision_id": "DEC-SEED-012",
+    "strategy_id": "supplier_site_check",
+    "reward": 0,
+    "rationale": "Seeded historical engineering verification (+0) for supplier_site_check",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-013",
+    "decision_id": "DEC-SEED-013",
+    "strategy_id": "supplier_site_check",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for supplier_site_check",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-014",
+    "decision_id": "DEC-SEED-014",
+    "strategy_id": "decapsulation_analysis",
+    "reward": -1,
+    "rationale": "Seeded historical engineering verification (-1) for decapsulation_analysis",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-015",
+    "decision_id": "DEC-SEED-015",
+    "strategy_id": "decapsulation_analysis",
+    "reward": -1,
+    "rationale": "Seeded historical engineering verification (-1) for decapsulation_analysis",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-016",
+    "decision_id": "DEC-SEED-016",
+    "strategy_id": "decapsulation_analysis",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for decapsulation_analysis",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-017",
+    "decision_id": "DEC-SEED-017",
+    "strategy_id": "decapsulation_analysis",
+    "reward": -1,
+    "rationale": "Seeded historical engineering verification (-1) for decapsulation_analysis",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-018",
+    "decision_id": "DEC-SEED-018",
+    "strategy_id": "decapsulation_analysis",
+    "reward": -1,
+    "rationale": "Seeded historical engineering verification (-1) for decapsulation_analysis",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-019",
+    "decision_id": "DEC-SEED-019",
+    "strategy_id": "decapsulation_analysis",
+    "reward": -1,
+    "rationale": "Seeded historical engineering verification (-1) for decapsulation_analysis",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-020",
+    "decision_id": "DEC-SEED-020",
+    "strategy_id": "thermal_chamber_spotcheck",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for thermal_chamber_spotcheck",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-021",
+    "decision_id": "DEC-SEED-021",
+    "strategy_id": "thermal_chamber_spotcheck",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for thermal_chamber_spotcheck",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-022",
+    "decision_id": "DEC-SEED-022",
+    "strategy_id": "thermal_chamber_spotcheck",
+    "reward": -1,
+    "rationale": "Seeded historical engineering verification (-1) for thermal_chamber_spotcheck",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-023",
+    "decision_id": "DEC-SEED-023",
+    "strategy_id": "thermal_chamber_spotcheck",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for thermal_chamber_spotcheck",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-024",
+    "decision_id": "DEC-SEED-024",
+    "strategy_id": "thermal_chamber_spotcheck",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for thermal_chamber_spotcheck",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  },
+  {
+    "event_id": "EVT-SEED-025",
+    "decision_id": "DEC-SEED-025",
+    "strategy_id": "thermal_chamber_spotcheck",
+    "reward": 1,
+    "rationale": "Seeded historical engineering verification (+1) for thermal_chamber_spotcheck",
+    "actor": "qa_seed_ledger",
+    "simulated": true,
+    "source_type": "synthetic"
+  }
+]

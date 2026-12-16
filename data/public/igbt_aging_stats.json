@@ -1,0 +1,91 @@
+{
+  "dataset": "NASA PCoE IGBT Accelerated Aging",
+  "source_type": "public_nasa_pcoe",
+  "source_url": "https://data.nasa.gov/dataset/insulated-gate-bipolar-transistor-igbt-accelerated-aging",
+  "csv_file_count": 135,
+  "breakdown_profiles": 45,
+  "leakage_profiles": 45,
+  "sample_profiles": [
+    {
+      "archive_member": "IGBTAgingData_04022009/Data/SMU Data for new devices/IGBT-IRG4BC30K/Part 11/Breakdown.csv",
+      "row_count": 199,
+      "columns": [
+        "5.452415E+2",
+        "1.042480E-5"
+      ],
+      "value_min": 0.0,
+      "value_max": 574.6453
+    },
+    {
+      "archive_member": "IGBTAgingData_04022009/Data/SMU Data for new devices/IGBT-IRG4BC30K/Part 11/LeakageIV.csv",
+      "row_count": 199,
+      "columns": [
+        "1.007554E+0",
+        "3.848548E-9"
+      ],
+      "value_min": 0.0,
+      "value_max": 148.5282
+    },
+    {
+      "archive_member": "IGBTAgingData_04022009/Data/SMU Data for new devices/IGBT-IRG4BC30K/Part 12/Breakdown.csv",
+      "row_count": 199,
+      "columns": [
+        "5.451473E+2",
+        "1.042489E-5"
+      ],
+      "value_min": 0.0,
+      "value_max": 574.6446
+    },
+    {
+      "archive_member": "IGBTAgingData_04022009/Data/SMU Data for new devices/IGBT-IRG4BC30K/Part 12/LeakageIV.csv",
+      "row_count": 199,
+      "columns": [
+        "1.007328E+0",
+        "5.611045E-9"
+      ],
+      "value_min": 0.0,
+      "value_max": 148.5288
+    },
+    {
+      "archive_member": "IGBTAgingData_04022009/Data/SMU Data for new devices/IGBT-IRG4BC30K/Part 13/Breakdown.csv",
+      "row_count": 199,
+      "columns": [
+        "5.453868E+2",
+        "1.042470E-5"
+      ],
+      "value_min": 0.0,
+      "value_max": 574.6432
+    },
+    {
+      "archive_member": "IGBTAgingData_04022009/Data/SMU Data for new devices/IGBT-IRG4BC30K/Part 13/LeakageIV.csv",
+      "row_count": 199,
+      "columns": [
+        "1.007544E+0",
+        "3.870134E-9"
+      ],
+      "value_min": 0.0,
+      "value_max": 148.527
+    },
+    {
+      "archive_member": "IGBTAgingData_04022009/Data/SMU Data for new devices/IGBT-IRG4BC30K/Part 14/Breakdown.csv",
+      "row_count": 199,
+      "columns": [
+        "5.457329E+2",
+        "1.042456E-5"
+      ],
+      "value_min": 0.0,
+      "value_max": 574.6437
+    },
+    {
+      "archive_member": "IGBTAgingData_04022009/Data/SMU Data for new devices/IGBT-IRG4BC30K/Part 14/LeakageIV.csv",
+      "row_count": 199,
+      "columns": [
+        "1.009896E+0",
+        "4.306563E-9"
+      ],
+      "value_min": 0.0,
+      "value_max": 148.5277
+    }
+  ],
+  "note": "Public stress-physics evidence only; never assigned to synthetic suppliers."
+}

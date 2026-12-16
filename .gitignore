@@ -1,0 +1,31 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.db
+*.db-shm
+*.db-wal
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Raw large datasets (>100MB NASA IGBT zip)
+data/raw/*.zip
+data/raw/*.csv
+data/raw/*.data
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+
+# OS
+.DS_Store
+
+# Root dataset archives
+*.zip
