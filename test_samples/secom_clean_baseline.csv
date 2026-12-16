@@ -1,0 +1,2 @@
+lot_id,supplier,part,part_family,qty,unit_inr,secom_ref_id,extended_screen_status,S059,S103,S510,S348,S431,S434,S430,S435,S021,S028,S436,S129
+SM-CSV-CLEAN-01,SiliconMint Precision,Verified Power MOSFET 600V,MOSFET,10000,215,SECOM-0820,PASS,6.1882,-0.0108,53.7659,0.0194,11.9189,6.8576,14.9074,6.0948,-5440.25,71.4667,3.1323,-0.8988
