@@ -73,4 +73,4 @@ npm run dev
 ## Dataset Attribution
 - **UCI SECOM Semiconductor Manufacturing Dataset**: https://archive.ics.uci.edu/dataset/179/secom (1,567 rows, 590 sensors)
 - **NASA PCoE IGBT Accelerated Aging Dataset**: https://data.nasa.gov/dataset/insulated-gate-bipolar-transistor-igbt-accelerated-aging
-- All supplier names (`DeltaPack Technologies`, `Kestrel`, `NovaChip`, `SiliconMint Precision`, etc.), SCARs, policies, and shipments in `data/synthetic/` are purely fictional hackathon demonstration fixtures.
+- All supplier names (`DeltaPack Technologies`, `Kestrel`, `NovaChip`, `SiliconMint Precision`, etc.), SCARs, policies, and shipments in `data/synthetic/` are purely fictional demonstration fixtures.
