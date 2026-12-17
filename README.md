@@ -1,6 +1,6 @@
 # ScarTrace — Autonomous Multi-Agent Supply-Chain Quality & Memory Intelligence
 
-**Built for HackWithHyderabad 4.0**
+
 
 ScarTrace prevents silent quality escapes by pairing **Hindsight Cloud multi-hop persistent memory** (`retain`, `recall`, `reflect`, Knowledge Pages, Memory Defense) with **real UCI SECOM wafer telemetry drift scoring**, a **deterministic SQLite temporal policy gate**, **contextual bandit Q-learning**, **Groq dual-model evaluation** (`openai/gpt-oss-120b` → `qwen/qwen3-32b`), and a **5-agent Band AI Desktop collaborative mesh**.
 
