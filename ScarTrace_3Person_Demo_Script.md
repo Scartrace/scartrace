@@ -1,6 +1,6 @@
 # ScarTrace — 3-Person Demo Video Script & Screen Cues (3:30)
 
-**Format:** 1080p screen recording + voiceover (or camera PiP + screen) · No mention of hackathons  
+**Format:** 1080p screen recording + voiceover (or camera PiP + screen) · Target 3:25
 **Setup before hitting Record:**
 1. Run backend on port `8000` (`uvicorn backend.main:app --port 8000`) and frontend on port `3000` (`http://localhost:3000`).
 2. Keep VS Code / editor tabs open to: `backend/memory.py`, `backend/policy.py`, `backend/main.py`, and `test_samples/`.

@@ -1,4 +1,4 @@
-# Why I Built ScarTrace With Hindsight to Catch Hidden Factory Defects
+# I Built ScarTrace With Hindsight to Catch Hidden Defects
 
 A distributor invoice cleared all four incoming inspection tests for 12,000 power MOSFETs, yet shipping that lot to production would have put components from a known failing assembly line into finished hardware. Standard stateless LLM checks saw `"Visual Inspection: PASS"` and `"Vendor: Kestrel"`, rated the paperwork safe, and returned `RELEASE`.
 
